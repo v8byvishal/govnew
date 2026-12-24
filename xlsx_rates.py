@@ -11,7 +11,14 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
-CODE_RE = re.compile(r"^[A-Z]{2,3}\d{3}(?:U\d+)?$")
+# Both code shapes present in the workbooks, verbatim:
+#   standard: CN001, LB012, TMH416, US001 ... (2-3 letters + 3 digits)
+#   implant:  IMOP05, IMCP12, IMPP01U100 ... (IM + specialty, 2 digits,
+#             optional U100 suffix) -- 173 per workbook; v1.0.0's narrower
+#             pattern silently dropped these from the search catalogue.
+#             They remain excluded from the app's embedded *billing* table
+#             (unchanged original behaviour) but are never discarded here.
+CODE_RE = re.compile(r"^(?:[A-Z]{2,3}\d{3}|[A-Z]{4}\d{2})(?:U\d+)?$")
 WARDS = ["General", "Semi Private", "Private"]
 _FILES = {
     0: "Cghs_Rate_GENERAL_WARD.xlsx",
@@ -53,14 +60,21 @@ def read_workbook(path):
         if not CODE_RE.match(code):
             continue
         raw_rate = vals[7].strip()
+        rate_text = None
         try:
             rate = float(raw_rate)
         except ValueError:
-            rate = None  # e.g. "Unlisted.00" for US001-US004
+            rate = None
+            if not raw_rate.startswith("Unlisted"):
+                # Non-plain rate cell, e.g. "5,800 (Inclusive of GST).00" or
+                # OG014's malformed "23512.5.00". Preserved verbatim; never
+                # converted into an invented numeric rate.
+                rate_text = raw_rate
         result[code] = {
             "desc": vals[1].strip(),
             "speciality": vals[2].strip(),
             "rate": rate,
+            "rateText": rate_text,
             "sourceRow": rownum,
             "sourceFile": path.name,
         }
@@ -82,18 +96,21 @@ def merged_catalogue(base):
     catalogue = {}
     for code in codes:
         base_entry = next(per_ward[i][code] for i in range(3) if code in per_ward[i])
-        rates, source_rows, sources = [], [], []
+        rates, rate_texts, source_rows, sources = [], [], [], []
         for i in range(3):
             e = per_ward[i].get(code)
             rates.append(e["rate"] if e else None)
+            rate_texts.append((e.get("rateText") if e else None))
             source_rows.append(e["sourceRow"] if e else None)
             sources.append(e["sourceFile"] if e else None)
         catalogue[code] = {
             "desc": base_entry["desc"],
             "speciality": base_entry["speciality"],
             "rates": rates,
+            "rateTexts": rate_texts,
             "sourceRows": source_rows,
             "sources": sources,
-            "unlisted": all(r is None for r in rates),
+            # Unlisted only when no ward has a numeric *or* textual rate.
+            "unlisted": all(r is None and t is None for r, t in zip(rates, rate_texts)),
         }
     return catalogue

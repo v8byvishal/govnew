@@ -44,12 +44,18 @@ def main():
             problems.append(f"{code}: description differs workbook vs index.html")
     only_in_wb = sorted(set(catalogue) - set(embedded))
     unlisted = [c for c, e in catalogue.items() if e["unlisted"]]
+    rate_text_codes = [c for c, e in catalogue.items()
+                       if any(t for t in e.get("rateTexts", []))]
 
     report = {
         "workbookCodes": len(catalogue),
         "embeddedCodes": len(embedded),
         "onlyInWorkbooks": only_in_wb,
+        "onlyInWorkbooksCount": len(only_in_wb),
         "unlistedCodes": unlisted,
+        "unlistedCount": len(unlisted),
+        "rateTextCodes": rate_text_codes,
+        "rateTextCount": len(rate_text_codes),
         "mismatches": problems,
     }
     print(json.dumps(report, indent=2))

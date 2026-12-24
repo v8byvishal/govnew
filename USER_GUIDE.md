@@ -13,7 +13,8 @@ GovClaim Studio/
   GovClaim Studio.exe
   GovClaim Studio_Data/        <- your data lives here, next to the EXE
     Database/                  all saved CGHS & Railway bills + revisions
-    RateCatalogues/            the three CGHS ward workbooks (authoritative rates)
+    RateCatalogues/            the three CGHS ward workbooks (authoritative rates;
+                               included in the ZIP and re-seeded if the folder is fresh)
     Documents/                 original uploaded hospital-bill PDFs
     Backups/                   backup ZIP files made by the app
     RAG/                       local search indexes (RAG/Sources = your extra docs)

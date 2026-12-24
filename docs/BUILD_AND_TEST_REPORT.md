@@ -1,13 +1,26 @@
-# Build & Test Report — GovClaim Studio 1.0.0
+# Build & Test Report — GovClaim Studio 1.0.1 (supersedes 1.0.0 below)
+
+> v1.0.1 is a packaging/data-integrity correction only — no workflow or
+> calculation changes. Fixes: (1) the three workbooks are now inside the
+> distribution ZIP's `GovClaim Studio_Data/RateCatalogues/` (byte-identical,
+> SHA-256-verified at assembly) in addition to first-launch seeding, and are
+> verified present/readable after first launch and inside backups;
+> (2) exact catalogue reconciliation — see `docs/RATE_AUDIT.md`:
+> 2,594 data rows/codes per workbook = 2,417 embedded billing codes +
+> US001–US004 (Unlisted) + 173 implant `IMP*` codes (130 Unlisted `U100` +
+> 43 GST-text rates, preserved verbatim, never converted). The v1.0.0
+> catalogue pattern had silently dropped the 173 implant rows from search;
+> the original workbooks and the embedded billing table were never altered.
 
 ## What is verified automatically
 
 ### Unit / regression tests (`python -m unittest discover -s tests`)
-18 tests, all passing at delivery:
-- **Rate authority**: the 3 workbooks (2,421 codes incl. row numbers) vs
-  the 2,417 rates embedded in `index.html` — every ward rate and
-  description identical; only US001–US004 exist solely in the workbooks
-  and are Unlisted (`null` rates, never invented).
+22 tests, all passing:
+- **Rate authority**: the 3 workbooks (2,594 codes incl. row numbers) vs
+  the 2,417 rates embedded in `index.html` — every embedded ward rate and
+  description identical; workbook-only codes are exactly US001–US004
+  (Unlisted) + 173 implant codes; 134 Unlisted in total; 44 text-rate
+  cells (incl. OG014's malformed decimals) preserved verbatim.
 - **Preserved behaviour invariants** (source-level, exact strings):
   Railway quantity-based 100/50/25% rule (`if i==0:1, i==1:.5, else:.25`
   over rate-descending procedure rows, printed qty = qty × factor);
@@ -23,14 +36,16 @@
   privacy-clean mappings.
 
 ### Packaged-app self-test (`GovClaim Studio.exe --selftest`)
-21 end-to-end checks over HTTP against a scratch data folder:
+26 end-to-end checks over HTTP against a scratch data folder:
 offline serving of the interface and bundled PDF.js worker (no CDN),
 settings round-trip, claim save → revision 1 → list → reopen (Patient
 Payable preserved internally), catalogue rates from workbooks,
 original-PDF storage, document privacy, backup with SHA-256, restore
-rolling back post-backup changes, data-folder layout, and seeding of
-the three ward workbooks. Exit code 0 required by `build_windows.bat`
-and CI.
+rolling back post-backup changes, data-folder layout, seeding of the
+three ward workbooks under their exact original filenames, readability
+of the seeded 2,594-code catalogue, implant/text-rate preservation with
+no invented numeric rate, and workbook inclusion inside backups.
+Exit code 0 required by `build_windows.bat` and CI.
 
 ### JavaScript syntax
 `index.html` scripts parse cleanly (Node `vm.Script`).

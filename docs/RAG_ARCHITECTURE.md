@@ -18,7 +18,7 @@ rates/text entirely and keeps the app small and fast.
    bill's extracted PDF lines.
 3. **Compact lexical similarity** — IDF-weighted token overlap plus
    character-trigram Dice, computed in pure Python over the same local
-   corpus (2,421 codes). This handles paraphrases and typos that exact
+   corpus (2,594 codes). This handles paraphrases and typos that exact
    FTS matching misses. It is a TF-IDF-style vector layer with **zero
    model storage**; we evaluated neural embeddings (e.g. a ~90 MB
    MiniLM-class model would dominate the EXE, add runtime variability,
@@ -59,7 +59,7 @@ lines are indexed per-document under `RAG/rag.db` (`doc_lines`).
 
 ## Performance / storage
 Catalogue index rebuild scans 3 × 2,594 workbook rows (< 1 s).
-Fuzzy scan over 2,421 codes per query is a few ms–tens of ms.
+Fuzzy scan over 2,594 codes per query is a few ms–tens of ms.
 `rag.db` is typically well under 5 MB for the shipped catalogue +
 help corpus, growing ~linearly with user knowledge files. Indexes are
 rebuildable at any time (**Search index dobara banayein**); deleting

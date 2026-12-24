@@ -21,21 +21,43 @@ class RateAuthorityTests(unittest.TestCase):
         catalogue = merged_catalogue(ROOT)
         text = (ROOT / "index.html").read_text(encoding="utf-8")
         embedded = json.loads(re.search(r"const R=(\{.*?\});\n", text, re.S).group(1))
-        self.assertEqual(len(catalogue), 2421)
+        # Exact audit (docs/RATE_AUDIT.md): 2,594 data rows per workbook,
+        # all codes unique; 2,417 of them are the embedded billing table.
+        self.assertEqual(len(catalogue), 2594)
         self.assertEqual(len(embedded), 2417)
         for code, rates in embedded.items():
             self.assertIn(code, catalogue)
             for ward in range(3):
                 want = catalogue[code]["rates"][ward]
                 if want is None:
-                    self.assertEqual(rates[ward + 1], 0, code)  # Unlisted -> 0 in UI
+                    self.assertEqual(rates[ward + 1], 0, code)  # Unlisted/text -> 0 in UI
                 else:
                     self.assertAlmostEqual(rates[ward + 1], want, places=2, msg=code)
-        # The only workbook-only codes are the Unlisted consumable codes.
-        self.assertEqual(sorted(set(catalogue) - set(embedded)),
-                         ["US001", "US002", "US003", "US004"])
+        # Workbook-only codes: US001-US004 (Unlisted) + 173 implant IMP* codes.
+        only_wb = set(catalogue) - set(embedded)
+        self.assertEqual(len(only_wb), 177)
+        self.assertTrue({"US001", "US002", "US003", "US004"} <= only_wb)
+        self.assertTrue(all(c.startswith("IM") for c in only_wb - {"US001", "US002", "US003", "US004"}))
+        # Exactly 134 Unlisted codes (US001-004 + 130 IMP*U100) in every ward.
+        self.assertEqual(sum(1 for e in catalogue.values() if e["unlisted"]), 134)
         for code in ("US001", "US002", "US003", "US004"):
             self.assertTrue(catalogue[code]["unlisted"])
+
+    def test_implant_and_text_rate_rows_preserved_verbatim(self):
+        catalogue = merged_catalogue(ROOT)
+        # Implant codes: never discarded, text rates kept verbatim.
+        imop05 = catalogue["IMOP05"]
+        self.assertEqual(imop05["rates"], [None, None, None])
+        self.assertEqual(imop05["rateTexts"], ["5,800 (Inclusive of GST).00"] * 3)
+        self.assertFalse(imop05["unlisted"])
+        self.assertEqual(catalogue["IMPP01U100"]["rates"], [None, None, None])
+        self.assertTrue(catalogue["IMPP01U100"]["unlisted"])
+        # OG014: Semi numeric; General/Private cells are malformed decimals.
+        og = catalogue["OG014"]
+        self.assertEqual(og["rates"], [None, 24750.0, None])
+        self.assertEqual(og["rateTexts"], ["23512.5.00", None, "25987.5.00"])
+        # 44 codes carry a non-plain rate cell in at least one ward.
+        self.assertEqual(sum(1 for e in catalogue.values() if any(e["rateTexts"])), 44)
 
 
 class FrontendInvariantTests(unittest.TestCase):
@@ -102,6 +124,21 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(store.get_settings()["font"], 9)
 
+    def test_first_launch_seeds_exactly_three_workbooks(self):
+        names = sorted(p.name for p in self.store.dirs["RateCatalogues"].glob("*.xlsx"))
+        self.assertEqual(names, ["CGHS_PRIVATE_WARD.xlsx", "CGHS_SEMI_PRIVATE_WARD.xlsx",
+                                 "Cghs_Rate_GENERAL_WARD.xlsx"])
+        for p in self.store.dirs["RateCatalogues"].glob("*.xlsx"):
+            self.assertGreater(p.stat().st_size, 100_000)
+
+    def test_backup_includes_all_three_workbooks(self):
+        backup = self.store.create_backup(include_documents=True)
+        with zipfile.ZipFile(backup["path"]) as z:
+            wb = sorted(n for n in z.namelist() if n.startswith("RateCatalogues/"))
+        self.assertEqual(wb, ["RateCatalogues/CGHS_PRIVATE_WARD.xlsx",
+                              "RateCatalogues/CGHS_SEMI_PRIVATE_WARD.xlsx",
+                              "RateCatalogues/Cghs_Rate_GENERAL_WARD.xlsx"])
+
     def test_backup_restore_roundtrip(self):
         self.store.save_claim(self._claim())
         self.store.put_settings({"paper": "A4"})
@@ -164,6 +201,13 @@ class RagTests(unittest.TestCase):
     def test_unlisted_never_gets_invented_rate(self):
         hits = [h for h in self.rag.search("US002")["hits"] if h.get("code") == "US002"]
         self.assertTrue(hits and hits[0]["rates"] == [None, None, None] and hits[0]["unlisted"])
+
+    def test_implant_text_rate_preserved_not_invented(self):
+        hits = [h for h in self.rag.search("IMOP05")["hits"] if h.get("code") == "IMOP05"]
+        self.assertTrue(hits)
+        self.assertEqual(hits[0]["rates"], [None, None, None])
+        self.assertTrue(hits[0]["rateTexts"][0].startswith("5,800"))
+        self.assertFalse(hits[0]["unlisted"])
 
     def test_all_suggestions_require_review_with_evidence(self):
         for h in self.rag.search("complete blood count")["hits"]:

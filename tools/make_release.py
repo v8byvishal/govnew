@@ -33,7 +33,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--exe", default=str(ROOT / "dist" / "GovClaim Studio.exe"))
     ap.add_argument("--out", default=str(ROOT / "release"))
-    ap.add_argument("--version", default="1.0.0")
+    ap.add_argument("--version", default="1.0.1")
     args = ap.parse_args()
 
     exe = Path(args.exe)
@@ -45,6 +45,19 @@ def main():
     for d in SUBDIRS:
         (data / d).mkdir(parents=True, exist_ok=True)
     (folder / "GovClaim Studio.exe").write_bytes(exe.read_bytes())
+    # Ship the three authoritative workbooks inside the data folder too
+    # (not only seeded from the EXE bundle on first launch). Copies are
+    # byte-identical to resources/RateCatalogues; verified by SHA-256.
+    workbook_lines = []
+    for name in ("Cghs_Rate_GENERAL_WARD.xlsx", "CGHS_SEMI_PRIVATE_WARD.xlsx",
+                 "CGHS_PRIVATE_WARD.xlsx"):
+        src = ROOT / "resources" / "RateCatalogues" / name
+        if not src.exists():
+            raise SystemExit(f"authoritative workbook missing: {src}")
+        dest = data / "RateCatalogues" / name
+        dest.write_bytes(src.read_bytes())
+        assert sha256(dest) == sha256(src), f"workbook copy mismatch: {name}"
+        workbook_lines.append(f"  RateCatalogues/{name} ({dest.stat().st_size} bytes, sha256 {sha256(dest)})")
     for src, dst in [("USER_GUIDE.md", "USER_GUIDE.md"),
                      ("docs/RAG_ARCHITECTURE.md", "RAG_ARCHITECTURE.md"),
                      ("docs/BACKUP_AND_RESTORE.md", "BACKUP_AND_RESTORE.md")]:
@@ -58,8 +71,9 @@ def main():
         f"{APP} {args.version}\n"
         f"Build platform: {'Windows' if exe.suffix.lower()=='.exe' else 'other'}\n"
         f"EXE: GovClaim Studio.exe ({exe_rel.stat().st_size} bytes, sha256 {sha256(exe_rel)})\n"
-        f"Data folder (created on first run): {DATA}/\n"
+        f"Data folder (created on first run, workbooks pre-seeded in this ZIP): {DATA}/\n"
         f"  Database, RateCatalogues, Documents, Backups, RAG, Logs, Configuration\n"
+        + "\n".join(workbook_lines) + "\n"
         f"Bundled rates.json: {rag_json.stat().st_size if rag_json.exists() else 0} bytes\n"
         f"Bundled PDF.js: pdf.min.js + pdf.worker.min.js (Apache-2.0, local files)\n"
         f"Runtime: none (no Python/Node/Docker/internet needed)\n"

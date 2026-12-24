@@ -123,6 +123,16 @@ class Rag:
               content='doc_lines', content_rowid='rowid');
             CREATE TABLE IF NOT EXISTS rag_meta(k TEXT PRIMARY KEY, v TEXT);
             """)
+            # v1.0.1: preserve non-plain workbook rate cells verbatim.
+            cols = [r[1] for r in c.execute("PRAGMA table_info(catalogue)")]
+            if "rate_texts_json" not in cols:
+                c.execute("ALTER TABLE catalogue ADD COLUMN rate_texts_json TEXT DEFAULT '[]'")
+            fmt = c.execute("SELECT v FROM rag_meta WHERE k='catalogue_format'").fetchone()
+            if not fmt or fmt[0] != "2":
+                # Old-format index (missing implant codes / rate texts): rebuild.
+                # (rebuild() is called by the caller via _ensure_catalogue_loaded;
+                #  here we only flag by clearing the catalogue rows count check.)
+                c.execute("INSERT OR REPLACE INTO rag_meta VALUES('catalogue_format', '1')")
 
     # -- indexing ------------------------------------------------------------
     def _load_catalogue_source(self):
@@ -145,10 +155,11 @@ class Rag:
             c.execute("INSERT INTO know_fts(know_fts) VALUES('rebuild')")
             for code, e in catalogue.items():
                 cur = c.execute(
-                    "INSERT INTO catalogue(code, description, speciality, rates_json, sources_json, rows_json, unlisted) VALUES(?,?,?,?,?,?,?)",
+                    "INSERT INTO catalogue(code, description, speciality, rates_json, sources_json, rows_json, unlisted, rate_texts_json) VALUES(?,?,?,?,?,?,?,?)",
                     (code, e["desc"], e.get("speciality", ""), json.dumps(e["rates"]),
                      json.dumps(e.get("sources") or []), json.dumps(e.get("sourceRows") or []),
-                     1 if e.get("unlisted") else 0))
+                     1 if e.get("unlisted") else 0,
+                     json.dumps(e.get("rateTexts") or [None, None, None])))
                 c.execute("INSERT INTO cat_fts(rowid, code, description, speciality) VALUES(?,?,?,?)",
                           (cur.lastrowid, code, e["desc"], e.get("speciality", "")))
             for source_file, title, chunk in knowledge_chunks:
@@ -156,6 +167,7 @@ class Rag:
                                 (source_file, title, chunk))
                 c.execute("INSERT INTO know_fts(rowid, title, chunk, source_file) VALUES(?,?,?,?)",
                           (cur.lastrowid, title, chunk, source_file))
+            c.execute("INSERT OR REPLACE INTO rag_meta VALUES('catalogue_format', '2')")
             c.execute("INSERT OR REPLACE INTO rag_meta VALUES('catalogue_source', ?)", (source_note,))
             c.execute("INSERT OR REPLACE INTO rag_meta VALUES('catalogue_codes', ?)", (str(len(catalogue)),))
             c.execute("INSERT OR REPLACE INTO rag_meta VALUES('knowledge_chunks', ?)", (str(len(knowledge_chunks)),))
@@ -199,17 +211,20 @@ class Rag:
             return
         with self.connect() as c:
             n = c.execute("SELECT COUNT(*) FROM catalogue").fetchone()[0]
-            if n == 0:
+            fmt_row = c.execute("SELECT v FROM rag_meta WHERE k='catalogue_format'").fetchone()
+            fmt = fmt_row[0] if fmt_row else ""
+            if n == 0 or fmt != "2":
                 self.rebuild()
                 return self._ensure_catalogue_loaded()
-            rows = c.execute("SELECT code, description, speciality, rates_json, sources_json, rows_json, unlisted FROM catalogue").fetchall()
+            rows = c.execute("SELECT code, description, speciality, rates_json, sources_json, rows_json, unlisted, COALESCE(rate_texts_json,'[]') FROM catalogue").fetchall()
         self._catalogue, self._idf = {}, {}
         df = Counter()
         tri = {}
         for r in rows:
             entry = {"code": r["code"], "desc": r["description"], "speciality": r["speciality"],
                      "rates": json.loads(r["rates_json"]), "sources": json.loads(r["sources_json"]),
-                     "sourceRows": json.loads(r["rows_json"]), "unlisted": bool(r["unlisted"])}
+                     "sourceRows": json.loads(r["rows_json"]), "unlisted": bool(r["unlisted"]),
+                     "rateTexts": json.loads(r[7] or "[]") or [None, None, None]}
             self._catalogue[r["code"]] = entry
             toks = set(tokens(entry["code"] + " " + entry["desc"] + " " + entry["speciality"]))
             for t in toks:
@@ -319,16 +334,23 @@ class Rag:
                 if e["sources"][ward]:
                     ev.append({"source": e["sources"][ward], "row": e["sourceRows"][ward],
                                "ward": ["General", "Semi Private", "Private"][ward]})
+            texts = [t for t in e.get("rateTexts", []) if t]
+            if e["unlisted"]:
+                hint = ("Unlisted code: no CGHS rate in workbooks; do not add at an invented rate.")
+            elif texts:
+                hint = ("Workbook rate cell is text, not a plain rate (" + "; ".join(texts) +
+                        "): verify in the workbook; do not add at an invented/converted rate.")
+            else:
+                hint = "Verify description and ward rate, then use 'Bill me jodein' if correct."
             out.append({
                 "kind": "catalogue", "score": round(deep, 3),
                 "confidence": "high" if deep >= 0.75 else "medium" if deep >= 0.45 else "low",
                 "code": code, "title": e["desc"], "rates": e["rates"],
+                "rateTexts": e.get("rateTexts", [None, None, None]),
                 "unlisted": e["unlisted"],
                 "evidence": ev + [{"source": "query match", "snippet": snippet(e["desc"], qtoks)}],
                 "requiresReview": True,
-                "actionHint": ("Unlisted code: no CGHS rate in workbooks; do not add at an invented rate."
-                               if e["unlisted"] else
-                               "Verify description and ward rate, then use 'Bill me jodein' if correct."),
+                "actionHint": hint,
             })
         return out
 

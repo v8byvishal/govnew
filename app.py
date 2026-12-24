@@ -26,7 +26,9 @@ from urllib.parse import urlparse, parse_qs, unquote
 from govclaim_store import DATA_DIR_NAME, Store
 from govclaim_rag import Rag
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
+WORKBOOK_NAMES = ["Cghs_Rate_GENERAL_WARD.xlsx", "CGHS_SEMI_PRIVATE_WARD.xlsx",
+                  "CGHS_PRIVATE_WARD.xlsx"]
 MAX_BODY = 64 * 1024 * 1024  # 64 MB hard cap for uploads
 
 
@@ -358,8 +360,34 @@ def selftest(data_dir):
         check("another patient's document is never searched",
               not any(h["kind"] == "document" for h in dh2["hits"]))
 
+        # Workbook integrity on first launch: exact three files, readable,
+        # and the full 2,594-code catalogue (incl. implant/text-rate rows).
+        wb_dir = Path(data_dir) / "RateCatalogues"
+        wb_ok = sorted(p.name for p in wb_dir.glob("*.xlsx")) == sorted(WORKBOOK_NAMES)
+        check("three authoritative workbooks seeded with exact names", wb_ok,
+              str(sorted(p.name for p in wb_dir.glob("*.xlsx"))))
+        from xlsx_rates import merged_catalogue as _mc
+        seeded = _mc(wb_dir)
+        check("seeded workbooks readable: 2,594 codes", len(seeded) == 2594, str(len(seeded)))
+        check("implant + text-rate rows preserved, never converted",
+              seeded.get("IMOP05", {}).get("rates") == [None, None, None]
+              and (seeded.get("IMOP05", {}).get("rateTexts") or [None])[0].startswith("5,800")
+              and seeded.get("OG014", {}).get("rateTexts", [None])[0] == "23512.5.00")
+        status, imp = call_json("POST", "/api/rag/search", {"q": "IMOP05"})
+        imp_hit = [h for h in imp.get("hits", []) if h.get("code") == "IMOP05"]
+        check("text-rate code searched without invented numeric rate",
+              bool(imp_hit) and imp_hit[0]["rates"] == [None, None, None]
+              and imp_hit[0]["rateTexts"][0].startswith("5,800") and not imp_hit[0]["unlisted"])
+
         status, backup = call_json("POST", "/api/system/backup", {"includeDocuments": True})
         check("backup created with checksum", status == 200 and bool(backup.get("sha256")))
+        import zipfile as _zf
+        with _zf.ZipFile(backup["path"]) as _z:
+            wb_in_backup = sorted(n for n in _z.namelist()
+                                  if n.startswith("RateCatalogues/") and n.endswith(".xlsx"))
+        check("backup includes all three workbooks",
+              wb_in_backup == sorted(f"RateCatalogues/{n}" for n in WORKBOOK_NAMES),
+              str(wb_in_backup))
         # Mutate then restore: the saved claim must survive the round-trip.
         store.put_settings({"paper": "Letter"})
         status, restored = call_json("POST", "/api/system/restore", {"name": backup.get("name", "")})
