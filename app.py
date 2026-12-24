@@ -1,44 +1,407 @@
-import json,sqlite3,pathlib,datetime
-from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
-from urllib.parse import urlparse,parse_qs
-D=pathlib.Path(__file__).parent
-def db():
-    c=sqlite3.connect(D/'claims.db');c.row_factory=sqlite3.Row
-    c.execute('create table if not exists claims(id integer primary key,at,scheme,bill,name,ip,ward,total,rev,data)')
-    c.execute('create table if not exists settings(id integer primary key,data)')
-    return c
-class H(BaseHTTPRequestHandler):
-    def send(s,o,code=200,t='application/json'):
-        b=o if isinstance(o,bytes) else json.dumps(o).encode()
-        s.send_response(code);s.send_header('Content-Type',t);s.end_headers();s.wfile.write(b)
-    def local(s): return s.headers.get('Host','').split(':')[0] in ('127.0.0.1','localhost')
-    def do_GET(s):
-        if not s.local(): return s.send({},403)
-        u=urlparse(s.path);p=u.path
-        if p=='/': return s.send((D/'index.html').read_bytes(),t='text/html; charset=utf-8')
-        c=db()
-        if p=='/api/settings':
-            r=c.execute('select data from settings where id=1').fetchone()
-            return s.send(json.loads(r[0]) if r else {})
-        if p=='/api/claims':
-            q='%'+parse_qs(u.query).get('q',[''])[0]+'%'
-            r=c.execute('select id,at,scheme,bill,name,total,rev from claims where id in (select max(id) from claims group by scheme,bill) and (bill like ? or name like ? or ip like ?) order by id desc limit 50',(q,q,q))
-            return s.send([dict(x) for x in r])
-        if p.startswith('/api/claims/'):
-            r=c.execute('select * from claims where id=?',(p.rsplit('/',1)[1],)).fetchone()
-            if r: return s.send({**dict(r),'data':json.loads(r['data'])})
-        s.send({},404)
-    def do_POST(s):
-        if not s.local() or s.headers.get('Content-Type')!='application/json': return s.send({},403)
-        o=json.loads(s.rfile.read(int(s.headers['Content-Length'])));c=db();out=None
-        with c:
-            if s.path=='/api/settings':
-                c.execute('replace into settings values(1,?)',(json.dumps(o),));out={}
-            elif s.path=='/api/claims':
-                rev=c.execute('select count(*) from claims where scheme=? and bill=?',(o['scheme'],o['bill'])).fetchone()[0]+1
-                c.execute('insert into claims(at,scheme,bill,name,ip,ward,total,rev,data) values(?,?,?,?,?,?,?,?,?)',(datetime.datetime.now().isoformat(),o['scheme'],o['bill'],o.get('name'),o.get('ip'),o['ward'],o['total'],rev,json.dumps(o['data'])))
-                out={'rev':rev}
-        s.send(out,200) if out is not None else s.send({},404)
-    def log_message(s,*a): pass
-print('GovClaim Studio: http://127.0.0.1:8000  (band karne ke liye ye window band karein)')
-ThreadingHTTPServer(('127.0.0.1',8000),H).serve_forever()
+"""GovClaim Studio - self-contained desktop application entry point.
+
+One EXE, double-click to run. It bundles the HTML interface, PDF.js and
+the CGHS rate workbooks, serves everything from 127.0.0.1 only, and keeps
+all persistent data in a `GovClaim Studio_Data` folder beside the EXE
+(created on first run, preserved across updates). No Python, Node,
+browser add-ons or internet connection are required at runtime.
+
+Usage:
+    GovClaim Studio.exe                launch the app
+    GovClaim Studio.exe --selftest     run built-in verification, then exit
+    GovClaim Studio.exe --port 18765   use a specific localhost port
+"""
+import argparse
+import hashlib
+import json
+import os
+import socket
+import sys
+import threading
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlparse, parse_qs, unquote
+
+from govclaim_store import DATA_DIR_NAME, Store
+from govclaim_rag import Rag
+
+VERSION = "1.0.0"
+MAX_BODY = 64 * 1024 * 1024  # 64 MB hard cap for uploads
+
+
+def resource_dir():
+    """Bundled resources: PyInstaller temp dir when frozen, repo dir otherwise."""
+    if getattr(sys, "frozen", False):
+        return Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
+    return Path(__file__).resolve().parent
+
+
+def base_dir():
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent
+
+
+def make_store(data_dir=None):
+    override = data_dir or os.environ.get("GOVCLAIM_DATA_DIR")
+    store = Store(base_dir(), data_dir=override, bundle_dir=resource_dir())
+    return store
+
+
+class App:
+    def __init__(self, store):
+        self.store = store
+        self.rag = Rag(store, resource_dir())
+        # Build/rebuild retrieval indexes on first run (fast, ~2.5k codes).
+        try:
+            with self.rag.connect() as c:
+                n = c.execute("SELECT COUNT(*) FROM catalogue").fetchone()[0]
+            if n == 0:
+                self.rag.rebuild()
+                store.log("RAG indexes built on first run")
+        except Exception as exc:  # never block billing on search indexes
+            store.log(f"RAG index init failed: {exc}")
+
+
+def make_handler(app):
+    store, rag = app.store, app.rag
+    root = resource_dir()
+    index_path = root / "index.html"
+    static_files = {
+        "/pdf.min.js": root / "resources" / "pdf" / "pdf.min.js",
+        "/pdf.worker.min.js": root / "resources" / "pdf" / "pdf.worker.min.js",
+    }
+
+    class Handler(BaseHTTPRequestHandler):
+        def send_json(self, obj, code=200):
+            body = json.dumps(obj, ensure_ascii=False).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def send_file(self, path, ctype):
+            data = Path(path).read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _local_only(self):
+            host = self.headers.get("Host", "").split(":")[0]
+            if host not in ("127.0.0.1", "localhost", "::1"):
+                return False
+            origin = self.headers.get("Origin", "")
+            if origin:  # reject cross-origin browser calls (DNS-rebinding guard)
+                ohost = urlparse(origin).hostname
+                if ohost not in ("127.0.0.1", "localhost", "::1"):
+                    return False
+            return True
+
+        def _body(self):
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > MAX_BODY:
+                raise ValueError("request too large")
+            return self.rfile.read(length) if length else b""
+
+        def _json_body(self):
+            if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
+                raise PermissionError("JSON content type required")
+            return json.loads(self._body() or b"{}")
+
+        # -- routing ------------------------------------------------------
+        def do_GET(self):
+            if not self._local_only():
+                return self.send_json({}, 403)
+            parsed = urlparse(self.path)
+            path, query = parsed.path, parse_qs(parsed.query)
+            try:
+                if path == "/":
+                    return self.send_file(index_path, "text/html; charset=utf-8")
+                if path in static_files:
+                    return self.send_file(static_files[path],
+                                          "application/javascript; charset=utf-8")
+                if path == "/api/health":
+                    return self.send_json({"ok": True, "app": "GovClaim Studio", "version": VERSION})
+                if path == "/api/settings":
+                    return self.send_json(store.get_settings())
+                if path == "/api/claims":
+                    return self.send_json(store.list_claims(query.get("q", [""])[0]))
+                if path == "/api/system/info":
+                    info = store.info()
+                    info.update({"version": VERSION})
+                    return self.send_json(info)
+                if path == "/api/system/backups":
+                    return self.send_json(store.list_backups())
+                if path.startswith("/api/claims/"):
+                    try:
+                        claim_id = int(path.rsplit("/", 1)[1])
+                    except ValueError:
+                        return self.send_json({}, 404)
+                    claim = store.get_claim(claim_id)
+                    return self.send_json(claim) if claim else self.send_json({}, 404)
+                if path == "/api/claims-meta/revisions":
+                    return self.send_json(store.claim_revisions(
+                        query.get("scheme", [""])[0], query.get("bill", [""])[0]))
+            except Exception as exc:
+                store.log(f"GET {path} failed: {exc}")
+                return self.send_json({"error": str(exc)}, 500)
+            return self.send_json({}, 404)
+
+        def do_POST(self):
+            if not self._local_only():
+                return self.send_json({}, 403)
+            parsed = urlparse(self.path)
+            path, query = parsed.path, parse_qs(parsed.query)
+            try:
+                # Raw PDF upload (original document kept beside the EXE).
+                if path == "/api/documents/raw":
+                    if self.headers.get("Content-Type", "").split(";")[0] != "application/pdf":
+                        return self.send_json({}, 415)
+                    data = self._body()
+                    if not data:
+                        return self.send_json({"error": "empty file"}, 400)
+                    doc_id = store.store_document(
+                        data, query.get("bill", [""])[0], query.get("scheme", [""])[0],
+                        unquote(query.get("name", [""])[0]))
+                    return self.send_json({"docId": doc_id, "bytes": len(data)})
+
+                obj = self._json_body()
+                if path == "/api/settings":
+                    store.put_settings(obj)
+                    return self.send_json({})
+                if path == "/api/claims":
+                    rev = store.save_claim(obj)
+                    return self.send_json({"rev": rev})
+                if path == "/api/rag/search":
+                    return self.send_json(rag.search(
+                        obj.get("q", ""), doc_id=obj.get("docId") or None,
+                        limit=int(obj.get("limit") or 8)))
+                if path == "/api/rag/suggest":
+                    return self.send_json(rag.suggest_for_item(
+                        obj.get("name", ""), doc_id=obj.get("docId") or None))
+                if path == "/api/rag/mapping":
+                    store.remember_mapping(obj.get("name", ""), obj.get("code", ""))
+                    return self.send_json({"ok": True})
+                if path == "/api/rag/index-document":
+                    doc_id = obj.get("docId") or ""
+                    lines = obj.get("lines") or []
+                    if not doc_id:
+                        seed = (obj.get("bill", "") + "|" + obj.get("scheme", "") + "|" +
+                                json.dumps(lines[:5], ensure_ascii=False))
+                        doc_id = hashlib.sha256(seed.encode()).hexdigest()
+                    store.touch_document(doc_id, obj.get("bill", ""), obj.get("scheme", ""),
+                                         pages=obj.get("pages"))
+                    count = rag.index_document(doc_id, lines, pages=obj.get("pages"))
+                    store.set_document_lines(doc_id, count)
+                    return self.send_json({"docId": doc_id, "lines": count})
+                if path == "/api/system/backup":
+                    return self.send_json(store.create_backup(
+                        include_documents=bool(obj.get("includeDocuments", True))))
+                if path == "/api/system/restore":
+                    result = store.restore_backup(obj.get("name", ""))
+                    # Indexes must reflect the restored database/mappings.
+                    rag.rebuild()
+                    return self.send_json({"restored": result["restored"]})
+                if path == "/api/system/rebuild-index":
+                    return self.send_json(rag.rebuild())
+            except PermissionError as exc:
+                return self.send_json({"error": str(exc)}, 403)
+            except ValueError as exc:
+                return self.send_json({"error": str(exc)}, 400)
+            except Exception as exc:
+                store.log(f"POST {path} failed: {exc}")
+                return self.send_json({"error": str(exc)}, 500)
+            return self.send_json({}, 404)
+
+        def log_message(self, *args):
+            pass
+
+    return Handler
+
+
+def find_port(preferred=18765):
+    for port in (preferred, 0):
+        try:
+            with socket.socket() as s:
+                s.bind(("127.0.0.1", port))
+                return s.getsockname()[1]
+        except OSError:
+            continue
+    raise RuntimeError("no free localhost port")
+
+
+def serve(store, port=0, open_browser=True):
+    app = App(store)
+    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app))
+    actual = server.server_address[1]
+    url = f"http://127.0.0.1:{actual}/"
+    store.log(f"listening on {url} dataDir={store.data_dir}")
+    if open_browser:
+        threading.Timer(0.4, lambda: webbrowser.open(url)).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        store.log("server stopped")
+        server.server_close()
+    return actual
+
+
+def selftest(data_dir):
+    """End-to-end verification against a throwaway (or given) data folder."""
+    import http.client
+    import tempfile
+
+    checks = []
+
+    def check(name, cond, detail=""):
+        checks.append({"check": name, "ok": bool(cond), "detail": detail})
+
+    tmp = None
+    if not data_dir:
+        tmp = tempfile.mkdtemp(prefix="govclaim-selftest-")
+        data_dir = tmp
+    store = make_store(data_dir)
+    app = App(store)
+    port = find_port(0)
+    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    def call(method, path, body=None, raw=None, ctype="application/json"):
+        con = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
+        headers = {"Host": f"127.0.0.1:{port}"}
+        payload = raw
+        if body is not None:
+            payload = json.dumps(body)
+            headers["Content-Type"] = ctype
+        elif raw is not None:
+            headers["Content-Type"] = ctype
+        con.request(method, path, payload, headers)
+        resp = con.getresponse()
+        data = resp.read()
+        con.close()
+        return resp.status, data
+
+    def call_json(method, path, body=None):
+        status, data = call(method, path, body)
+        return status, json.loads(data or b"{}")
+
+    try:
+        status, health = call_json("GET", "/api/health")
+        check("health", status == 200 and health.get("ok"))
+
+        status, page = call("GET", "/")
+        check("interface served offline (no CDN)",
+              status == 200 and b"cdnjs" not in page and b"pdf.min.js" in page)
+        status, worker = call("GET", "/pdf.worker.min.js")
+        check("bundled PDF.js worker", status == 200 and len(worker) > 100000)
+
+        status, _ = call_json("POST", "/api/settings", {"font": 11, "paper": "A4"})
+        status, settings = call_json("GET", "/api/settings")
+        check("settings round-trip", settings.get("paper") == "A4")
+
+        claim = {
+            "scheme": "Railway", "bill": "SELFTEST-1", "name": "Self Test",
+            "ip": "IP1", "ward": 0, "total": 1000.0,
+            "data": {"p": {"bill": "SELFTEST-1", "name": "Self Test"}, "rows": [
+                {"code": "CN001", "qty": 1, "f": 1},
+                {"code": "LB001", "qty": 1, "f": 1, "old": {"code": "LB002", "qty": 1, "f": 1}},
+            ], "items": [], "pp": [{"dept": "Patient Payable", "name": "X", "qty": 1, "rate": 5, "amt": 5}],
+            "ex": [], "sum": {}, "lines": [], "off": {}, "del": [], "pe": {}, "hr": {}, "auto": True,
+            "docId": ""},
+        }
+        status, saved = call_json("POST", "/api/claims", claim)
+        check("claim save creates revision 1", status == 200 and saved.get("rev") == 1)
+        status, listing = call_json("GET", "/api/claims?q=SELFTEST")
+        check("claim listed", status == 200 and len(listing) == 1)
+        cid = listing[0]["id"]
+        status, fetched = call_json("GET", f"/api/claims/{cid}")
+        check("claim reopened with Patient Payable kept internal",
+              fetched["data"]["pp"] and fetched["data"]["pp"][0]["amt"] == 5)
+        mappings = store.list_mappings()
+        check("code correction harvested as mapping (no patient data)",
+              any(m["code"] == "LB001" and "Self" not in m["display"] for m in mappings))
+
+        status, hits = call_json("POST", "/api/rag/search", {"q": "urine routine microscopy"})
+        codes = [h.get("code") for h in hits.get("hits", []) if h["kind"] == "catalogue"]
+        check("catalogue search finds LB001 with workbook rates",
+              "LB001" in codes, str(codes[:4]))
+        lb001 = next(h for h in hits["hits"] if h.get("code") == "LB001")
+        check("rates come from workbooks (General=90)", lb001["rates"][0] == 90.0, str(lb001["rates"]))
+        check("suggestions require review", all(h.get("requiresReview") for h in hits["hits"]))
+
+        status, hits2 = call_json("POST", "/api/rag/search", {"q": "US001"})
+        us = [h for h in hits2.get("hits", []) if h.get("code") == "US001"]
+        check("unlisted US codes flagged, no invented rate",
+              bool(us) and us[0]["unlisted"] and us[0]["rates"] == [None, None, None])
+
+        # Document indexing + privacy scoping.
+        pdf_bytes = b"%PDF-1.4 selftest"
+        status, up = call("POST", "/api/documents/raw?bill=SELFTEST-1&scheme=Railway&name=selftest.pdf",
+                          raw=pdf_bytes, ctype="application/pdf")
+        doc_id = json.loads(up)["docId"]
+        check("original PDF stored in Documents", (Path(data_dir) / "Documents" / f"{doc_id}.pdf").exists())
+        status, ix = call_json("POST", "/api/rag/index-document", {
+            "docId": doc_id, "bill": "SELFTEST-1", "scheme": "Railway", "pages": 2,
+            "lines": [[1, "1 1 Paracetamol 500mg Tablet 10 12.00 120.00"], [2, "Patient Payable 50.00"]]})
+        status, dh = call_json("POST", "/api/rag/search", {"q": "paracetamol tablet", "docId": doc_id})
+        check("current-bill document search finds its own page",
+              any(h["kind"] == "document" and h.get("page") == 1 for h in dh["hits"]))
+        status, dh2 = call_json("POST", "/api/rag/search", {"q": "paracetamol tablet", "docId": "someone-else"})
+        check("another patient's document is never searched",
+              not any(h["kind"] == "document" for h in dh2["hits"]))
+
+        status, backup = call_json("POST", "/api/system/backup", {"includeDocuments": True})
+        check("backup created with checksum", status == 200 and bool(backup.get("sha256")))
+        # Mutate then restore: the saved claim must survive the round-trip.
+        store.put_settings({"paper": "Letter"})
+        status, restored = call_json("POST", "/api/system/restore", {"name": backup.get("name", "")})
+        check("restore succeeds", status == 200 and bool(restored.get("restored")))
+        status, settings2 = call_json("GET", "/api/settings")
+        check("restore brought back pre-backup settings", settings2.get("paper") == "A4")
+        status, listing2 = call_json("GET", "/api/claims?q=SELFTEST")
+        check("data folder survives backup/restore cycle", len(listing2) == 1)
+
+        info = store.info()
+        check("data folder layout present",
+              all((Path(data_dir) / d).is_dir() for d in
+                  ["Database", "RateCatalogues", "Documents", "Backups", "RAG", "Logs", "Configuration"]))
+        check("three ward workbooks seeded",
+              len(info["rateCatalogues"]) == 3, str(info["rateCatalogues"]))
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    ok = all(c["ok"] for c in checks)
+    print(json.dumps({"ok": ok, "dataDir": str(data_dir), "checks": checks}, indent=2))
+    return 0 if ok else 1
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="GovClaim Studio")
+    parser.add_argument("--selftest", action="store_true", help="run built-in verification and exit")
+    parser.add_argument("--port", type=int, default=0, help="localhost port (0 = auto)")
+    parser.add_argument("--no-browser", action="store_true", help="do not open the browser")
+    parser.add_argument("--data-dir", default=None, help="override GovClaim Studio_Data location")
+    args = parser.parse_args(argv)
+
+    if args.selftest:
+        return selftest(args.data_dir)
+
+    store = make_store(args.data_dir)
+    port = args.port or find_port()
+    print(f"GovClaim Studio {VERSION}")
+    print(f"Data folder: {store.data_dir}")
+    print(f"Open: http://127.0.0.1:{port}/  (close this window to stop)")
+    return 0 if serve(store, port=port, open_browser=not args.no_browser) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
