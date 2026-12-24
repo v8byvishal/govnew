@@ -69,8 +69,8 @@ jobs:
           Self-contained Windows application (no Python/Node/Docker/internet needed at runtime).
 
           - Unzip, then double-click **GovClaim Studio.exe**. All data is stored in the sibling **GovClaim Studio_Data** folder (created on first run, preserved across updates).
-          - `GovClaim Studio.exe`: $((Get-Item $exe).Length) bytes, SHA-256 `$exeHash`
-          - `GovClaim-Studio-1.0.0-windows.zip`: $((Get-Item $zip).Length) bytes, SHA-256 `$zipHash`
+          - GovClaim Studio.exe: $((Get-Item $exe).Length) bytes, SHA-256: $exeHash
+          - GovClaim-Studio-1.0.0-windows.zip: $((Get-Item $zip).Length) bytes, SHA-256: $zipHash
 
           Includes the full offline workflow (CGHS/Railway bills, bundled PDF.js, workbook rates), Smart Search local retrieval with evidence, and backup/restore. Verify any download with `SHA256SUMS.txt`. See USER_GUIDE.md inside the ZIP.
           "@

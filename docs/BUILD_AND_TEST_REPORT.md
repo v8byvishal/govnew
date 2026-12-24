@@ -45,15 +45,27 @@ and CI.
 | First-run index build | ~0.35 s |
 | Catalogue/knowledge query latency | ~10–20 ms each |
 
-## Windows EXE
-Built on GitHub Actions `windows-latest` (see workflow run linked from
-the release). `build_windows.bat` runs the same steps locally:
-rate verification → tests → PyInstaller one-file build → packaged
-`--selftest` → release ZIP with `SHA256SUMS.txt`. The exact EXE/ZIP
-sizes and SHA-256 hashes for the delivered build are recorded in the
-release's `VERSION.txt`/`SHA256SUMS.txt` and in the CI job summary,
-and are quoted in the delivery message — measured from the actual
-Windows artifact, not estimated.
+## Windows EXE (measured from the delivered v1.0.0 release)
+Built and verified on GitHub Actions `windows-latest` (real Windows
+environment): rate verification → 18 regression tests → PyInstaller
+one-file build → packaged `--selftest` (21 checks) → live smoke launch
+(default data folder created beside the EXE, `/api/health` OK) →
+release ZIP assembly. All steps green.
+
+| Artifact | Size | SHA-256 |
+|---|---|---|
+| `GovClaim Studio.exe` | 11,053,666 bytes (10.5 MiB) | in release `SHA256SUMS.txt` |
+| `GovClaim-Studio-1.0.0-windows.zip` | 10,864,260 bytes (10.4 MiB) | `7f2646e6425fea485a475a3a1d24bc61ef2424591dae5118f34c2337f125101f` |
+
+Download: https://github.com/v8byvishal/govnew/releases/download/v1.0.0/GovClaim-Studio-1.0.0-windows.zip
+Release page: https://github.com/v8byvishal/govnew/releases/tag/v1.0.0
+
+The Windows CI run caught one real Windows-only bug during development
+(SQLite snapshot connections not closed before unlinking the temp DB —
+harmless on Linux, fatal on Windows); it is fixed and covered by the
+backup/restore regression test.
+
+`build_windows.bat` reproduces the identical build on any Windows PC.
 
 ## Manual verification performed during development
 - Full HTTP session against the source server (the same code the EXE
@@ -64,11 +76,12 @@ Windows artifact, not estimated.
   `../` restore-path escape — all rejected without touching live data.
 
 ## Known honest limitations
-- The sandbox used for source development is Linux without a shared
-  `libpython`, so the frozen binary could not be produced there; the
-  Windows binary is therefore built and self-tested in CI on a real
-  Windows environment (and by `build_windows.bat` on any Windows PC),
-  which is the appropriate environment for this deliverable.
+- The Linux sandbox used for source development has no shared
+  `libpython`, so a frozen binary could not be produced there; the
+  Windows EXE was instead built and verified in CI on a real Windows
+  environment (`windows-latest`), including a live launch smoke test —
+  the appropriate environment for this deliverable. `build_windows.bat`
+  reproduces the same build on any Windows PC.
 - No neural embedding model is bundled (see RAG_ARCHITECTURE.md for the
   measured rationale); retrieval is lexical/hybrid and deterministic.
 - PDF text reading relies on the hospital PDF's embedded text layer
