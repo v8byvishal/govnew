@@ -60,6 +60,22 @@ Exit code 0 required by `build_windows.bat` and CI.
 | First-run index build | ~0.35 s |
 | Catalogue/knowledge query latency | ~10–20 ms each |
 
+## Windows EXE — v1.0.1 (measured from the corrected release)
+Rebuilt and re-verified on `windows-latest` after the correction:
+22 regression tests → packaged `--selftest` (26 checks) → live smoke
+launch (first-run data folder + all three workbooks beside the EXE,
+`/api/health` OK) → release assembly with workbooks seeded in the ZIP.
+
+| Artifact | Size | SHA-256 |
+|---|---|---|
+| `GovClaim Studio.exe` | 11,063,828 bytes (10.6 MiB) | `8b6d5eebf372c98170ace5a5ead3f5fc0973a2e23c83d82b02044588ca1e16f7` |
+| `GovClaim-Studio-1.0.1-windows.zip` | 11,322,075 bytes (10.8 MiB) | `9c382317c13067c170d9fa4d3f178aa96ef87d8bdd21043bad4319cd47649698` |
+
+Download: https://github.com/v8byvishal/govnew/releases/download/v1.0.1/GovClaim-Studio-1.0.1-windows.zip
+Release page: https://github.com/v8byvishal/govnew/releases/tag/v1.0.1
+(The workbooks add ~459 KB vs v1.0.0; both hashes cross-checked against
+the release's own `SHA256SUMS.txt`.)
+
 ## Windows EXE (measured from the delivered v1.0.0 release)
 Built and verified on GitHub Actions `windows-latest` (real Windows
 environment): rate verification → 18 regression tests → PyInstaller
