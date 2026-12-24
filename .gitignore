@@ -1,0 +1,9 @@
+# Runtime data (created beside the EXE on the user's machine; never committed)
+GovClaim Studio_Data/
+claims.db
+release/
+dist/
+build/
+*.spec.bak
+__pycache__/
+*.pyc

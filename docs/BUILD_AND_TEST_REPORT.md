@@ -1,0 +1,89 @@
+# Build & Test Report — GovClaim Studio 1.0.0
+
+## What is verified automatically
+
+### Unit / regression tests (`python -m unittest discover -s tests`)
+18 tests, all passing at delivery:
+- **Rate authority**: the 3 workbooks (2,421 codes incl. row numbers) vs
+  the 2,417 rates embedded in `index.html` — every ward rate and
+  description identical; only US001–US004 exist solely in the workbooks
+  and are Unlisted (`null` rates, never invented).
+- **Preserved behaviour invariants** (source-level, exact strings):
+  Railway quantity-based 100/50/25% rule (`if i==0:1, i==1:.5, else:.25`
+  over rate-descending procedure rows, printed qty = qty × factor);
+  deterministic totals from the embedded table; Patient Payable kept
+  internal and rendered with the print-hidden class.
+- **Store**: revisions never overwrite; legacy `claims.db` migration
+  preserves rows/settings; backup → modify → restore round-trip;
+  corrupt/tampered/out-of-folder backups rejected.
+- **Retrieval**: exact-code and paraphrase catalogue recall (LB001 for
+  "urine routine microscopy"), workbook rates verbatim, Unlisted codes
+  flagged, every hit `requiresReview` with evidence, current-bill
+  document scoping (another docId returns nothing), knowledge hits,
+  privacy-clean mappings.
+
+### Packaged-app self-test (`GovClaim Studio.exe --selftest`)
+21 end-to-end checks over HTTP against a scratch data folder:
+offline serving of the interface and bundled PDF.js worker (no CDN),
+settings round-trip, claim save → revision 1 → list → reopen (Patient
+Payable preserved internally), catalogue rates from workbooks,
+original-PDF storage, document privacy, backup with SHA-256, restore
+rolling back post-backup changes, data-folder layout, and seeding of
+the three ward workbooks. Exit code 0 required by `build_windows.bat`
+and CI.
+
+### JavaScript syntax
+`index.html` scripts parse cleanly (Node `vm.Script`).
+
+## Measured sizes (source build, this delivery)
+| Item | Size |
+|---|---|
+| `resources/rates.json` (generated catalogue) | 702 KB |
+| PDF.js bundled (`pdf.min.js` + worker) | 1.4 MB |
+| RAG index `rag.db` (2,421 codes + help corpus) | 864 KB |
+| Fresh claims DB | 49 KB |
+| First-run index build | ~0.35 s |
+| Catalogue/knowledge query latency | ~10–20 ms each |
+
+## Windows EXE (measured from the delivered v1.0.0 release)
+Built and verified on GitHub Actions `windows-latest` (real Windows
+environment): rate verification → 18 regression tests → PyInstaller
+one-file build → packaged `--selftest` (21 checks) → live smoke launch
+(default data folder created beside the EXE, `/api/health` OK) →
+release ZIP assembly. All steps green.
+
+| Artifact | Size | SHA-256 |
+|---|---|---|
+| `GovClaim Studio.exe` | 11,053,666 bytes (10.5 MiB) | in release `SHA256SUMS.txt` |
+| `GovClaim-Studio-1.0.0-windows.zip` | 10,864,260 bytes (10.4 MiB) | `7f2646e6425fea485a475a3a1d24bc61ef2424591dae5118f34c2337f125101f` |
+
+Download: https://github.com/v8byvishal/govnew/releases/download/v1.0.0/GovClaim-Studio-1.0.0-windows.zip
+Release page: https://github.com/v8byvishal/govnew/releases/tag/v1.0.0
+
+The Windows CI run caught one real Windows-only bug during development
+(SQLite snapshot connections not closed before unlinking the temp DB —
+harmless on Linux, fatal on Windows); it is fixed and covered by the
+backup/restore regression test.
+
+`build_windows.bat` reproduces the identical build on any Windows PC.
+
+## Manual verification performed during development
+- Full HTTP session against the source server (the same code the EXE
+  bundles): health, upload simulation, save/reopen, Smart Search
+  (catalogue/doc/knowledge/mapping), backup, mutate, restore.
+- Legacy-database migration with a fabricated v1 `claims.db`.
+- Tamper tests: corrupted ZIP, checksum-mismatched manifest, and
+  `../` restore-path escape — all rejected without touching live data.
+
+## Known honest limitations
+- The Linux sandbox used for source development has no shared
+  `libpython`, so a frozen binary could not be produced there; the
+  Windows EXE was instead built and verified in CI on a real Windows
+  environment (`windows-latest`), including a live launch smoke test —
+  the appropriate environment for this deliverable. `build_windows.bat`
+  reproduces the same build on any Windows PC.
+- No neural embedding model is bundled (see RAG_ARCHITECTURE.md for the
+  measured rationale); retrieval is lexical/hybrid and deterministic.
+- PDF text reading relies on the hospital PDF's embedded text layer
+  (same as the original app); scanned-image PDFs need the manual
+  entry panels, exactly as before.

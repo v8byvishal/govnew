@@ -1,0 +1,77 @@
+name: Build GovClaim Studio for Windows
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PyInstaller (build machine only; not needed by end users)
+        run: python -m pip install pyinstaller
+      - name: Verify workbook rates against the embedded table
+        run: python tools/build_rates.py --check
+      - name: Run regression tests
+        run: python -m unittest discover -s tests -v
+      - name: Generate icon and build the EXE
+        run: |
+          python tools/make_icon.py
+          pyinstaller --noconfirm GovClaimStudio.spec
+      - name: Verify the packaged EXE (self-test)
+        run: .\dist\"GovClaim Studio.exe" --selftest
+      - name: Smoke-launch the packaged EXE (data folder beside the EXE)
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path ".\dist\GovClaim Studio.exe").Path
+          $p = Start-Process -FilePath $exe -ArgumentList "--no-browser", "--port", "18766" -PassThru
+          try {
+            $ok = $false
+            for ($i = 0; $i -lt 30; $i++) {
+              Start-Sleep -Seconds 1
+              try { $r = Invoke-RestMethod "http://127.0.0.1:18766/api/health"; if ($r.ok) { $ok = $true; break } } catch {}
+            }
+            if (-not $ok) { throw "Packaged EXE did not become healthy" }
+            if (-not (Test-Path ".\dist\GovClaim Studio_Data\Database\govclaim.db")) { throw "Data folder beside EXE was not created" }
+            Write-Host "Smoke launch OK: EXE healthy, GovClaim Studio_Data created beside it"
+          } finally {
+            taskkill /PID $p.Id /T /F 2>$null | Out-Null
+          }
+      - name: Assemble release ZIP + SHA-256 checksums
+        run: python tools/make_release.py
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GovClaim-Studio-windows
+          path: |
+            release/GovClaim-Studio-1.0.0-windows.zip
+            release/SHA256SUMS.txt
+      - name: Attach ZIP to GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $zip = "release/GovClaim-Studio-1.0.0-windows.zip"
+          $exe = "dist/GovClaim Studio.exe"
+          $zipHash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          $exeHash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          $notes = @"
+          Self-contained Windows application (no Python/Node/Docker/internet needed at runtime).
+
+          - Unzip, then double-click **GovClaim Studio.exe**. All data is stored in the sibling **GovClaim Studio_Data** folder (created on first run, preserved across updates).
+          - GovClaim Studio.exe: $((Get-Item $exe).Length) bytes, SHA-256: $exeHash
+          - GovClaim-Studio-1.0.0-windows.zip: $((Get-Item $zip).Length) bytes, SHA-256: $zipHash
+
+          Includes the full offline workflow (CGHS/Railway bills, bundled PDF.js, workbook rates), Smart Search local retrieval with evidence, and backup/restore. Verify any download with `SHA256SUMS.txt`. See USER_GUIDE.md inside the ZIP.
+          "@
+          gh release create ${{ github.ref_name }} $zip release/SHA256SUMS.txt --title "GovClaim Studio ${{ github.ref_name }}" --notes $notes
