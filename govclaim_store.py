@@ -116,9 +116,13 @@ class Store:
                           self.base_dir / "GovClaim Studio_Data" / "claims.db"):
             if candidate.exists() and candidate != self.db_path:
                 self.db_path.parent.mkdir(parents=True, exist_ok=True)
-                with sqlite3.connect(candidate) as src, \
-                        sqlite3.connect(self.db_path) as dst:
+                src = sqlite3.connect(candidate)
+                dst = sqlite3.connect(self.db_path)
+                try:
                     src.backup(dst)
+                finally:
+                    dst.close()
+                    src.close()
                 self.log(f"migrated legacy database from {candidate}")
                 return
 
@@ -288,8 +292,16 @@ class Store:
         dest = self.dirs["Backups"] / name
         tmp_db = self.dirs["Database"] / f".backup-tmp-{stamp}.db"
         # Consistent snapshot via the SQLite backup API (safe while running).
-        with sqlite3.connect(self.db_path) as src, sqlite3.connect(tmp_db) as dst:
+        # NOTE: sqlite3 connections must be closed explicitly - the
+        # connection context manager does not close them, and Windows
+        # refuses to unlink/replace files that are still open.
+        src = sqlite3.connect(self.db_path)
+        dst = sqlite3.connect(tmp_db)
+        try:
             src.backup(dst)
+        finally:
+            dst.close()
+            src.close()
         files = []
         entries = []  # (arcname, path)
         entries.append(("Database/govclaim.db", tmp_db))
@@ -370,7 +382,7 @@ class Store:
             con.close()
         # Safety net: a pre-restore backup before anything changes.
         self.create_backup(include_documents=True)
-        previous = self.db_path.with_suffix(f".db.pre-restore-{int(time.time())}")
+        previous = Path(str(self.db_path) + f".pre-restore-{int(time.time())}")
         if self.db_path.exists():
             shutil.copy2(self.db_path, previous)
         shutil.move(str(tmp), str(self.db_path))
