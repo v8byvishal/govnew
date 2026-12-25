@@ -102,7 +102,10 @@
     var breakupPos = st.breakupPos || input.breakupPos || 'page';
     var merge = !!input.merge;
     var manualMerges = input.manualMerges || (data && data.manualMerges) || {};
-    var JsPDF = input.jsPDF || (root.jspdf && root.jspdf.jsPDF) || (typeof window !== 'undefined' && window.jspdf && window.jspdf.jsPDF);
+    var JsPDF = input.jsPDF
+      || (typeof globalThis !== 'undefined' && globalThis.jspdf && globalThis.jspdf.jsPDF)
+      || (typeof window !== 'undefined' && window.jspdf && window.jspdf.jsPDF)
+      || (typeof self !== 'undefined' && self.jspdf && self.jspdf.jsPDF);
     if (!JsPDF) throw new Error('PDF library not loaded');
     var formats = { A4: [210, 297], Letter: [215.9, 279.4], Legal: [215.9, 355.6] };
     var fmt = formats[st.paper] || formats.A4;
@@ -152,7 +155,7 @@
       for (var si = 0; si < sourceItems.length; si++) {
         if (String(sourceItems[si].code || '').toUpperCase() === String(r.code || '').toUpperCase()) { src = sourceItems[si].name; break; }
       }
-      var desc = sn ? sn.description : x ? x[0] : cu ? cu.description : (src || 'Code rate list me nahi');
+      var desc = sn ? sn.description : x ? x[0] : cu ? cu.description : (src || 'Code not in rate list');
       return [r.code, desc, money(rate), qtyFmt(r.qty * r.f), 'RS', money(amt)];
     });
     var annexGroups = {}, groupOrder = [];

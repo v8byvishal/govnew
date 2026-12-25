@@ -51,7 +51,8 @@ class PdfOutputTests(unittest.TestCase):
         for name in ["reference_bill_page", "reference_bill_after", "reference_bill_inline",
                      "reference_bill_page_nomerge", "synthetic_small_page", "synthetic_railway_page",
                      "synthetic_merge_page", "synthetic_merge_page_nomerge", "synthetic_merge_manual",
-                     "synthetic_merge_after", "synthetic_merge_inline", "layout_visual"]:
+                     "synthetic_merge_after", "synthetic_merge_inline", "layout_visual",
+                     "synthetic_merge_browserpath"]:
             text = self.joined(name)
             self.assertNotIn("merge ke baad", text, name)
             self.assertNotIn("214 lines", text, name)
@@ -175,6 +176,16 @@ class PdfOutputTests(unittest.TestCase):
         self.assertIn("MALIDENS I.V. 100ML 819.84 6 RS 4,919.04", text)
         self.assertIn("TOTAL 15,756.24", text)  # merging never changes the total
 
+    def test_browser_path_pdf_generates_without_input_jspdf(self):
+        # Regression: browser Save PDF resolves jsPDF from the global; the
+        # old code referenced an out-of-scope `root` and threw ReferenceError.
+        self.assertNotIn("root.jspdf", (ROOT / "billpdf.js").read_text(encoding="utf-8"))
+        self.assertIn("globalThis.jspdf", (ROOT / "billpdf.js").read_text(encoding="utf-8"))
+        text = self.norm(self.joined("synthetic_merge_browserpath"))
+        self.assertIn("PACKAGE CODE", text)
+        self.assertIn("TOTAL 15,756.24", text)
+        self.assertIn("MALIDENS I.V. 100ML 780.80 9 RS 7,027.20", text)
+
     def test_pharmacy_and_consumables_are_separate_sections(self):
         text = self.norm(self.joined("synthetic_merge_page"))
         self.assertIn("PHARMACY BREAKUP", text)
@@ -241,6 +252,7 @@ class PdfOutputTests(unittest.TestCase):
         self.assertIn("BPLIP44061_MR._SANTOSH_KUMAR_SHARMA_33538_05-12-2026.pdf", self.log)
         self.assertIn("filename cases OK", self.log)
         self.assertIn("medicine merge unit checks OK", self.log)
+        self.assertIn("browser-path PDF generation OK", self.log)
 
 
 class PrintPathInvariantTests(unittest.TestCase):
@@ -306,6 +318,21 @@ class PrintPathInvariantTests(unittest.TestCase):
         self.assertIn("Code Review", self.html)
         self.assertIn("Unverified / Missing Code", self.html)
         self.assertIn("No rate invented", self.html)
+
+    def test_english_ui_catalogue_and_no_hinglish(self):
+        # Central English UI string catalogue exists and is used by Save PDF.
+        self.assertIn("const UI={", self.html)
+        self.assertIn("UI.pdfFailed", self.html)
+        self.assertIn("UI.pdfGenerating", self.html)
+        self.assertIn("PDF generation failed. Please check the application logs.", self.html)
+        self.assertIn("Bill saved successfully (revision ${j.rev}).", self.html)
+        self.assertIn("Add to bill", self.html)
+        self.assertIn("Rebuild search index", self.html)
+        for tok in ("nahi bana", "ho gaya", "ban raha", "karein", "banayein", "dabayein",
+                    "ke baad", "Dhundein", "jodein", "Padh raha", "galat hai", "dobara",
+                    "freshenge", "Hataye gaye", "nahi khula", "nahi mila", "chahiye",
+                    "daalein", "Seedha", ", farq ", " wapas", "dawai", "ke liye", "me dhundhta"):
+            self.assertNotIn(tok, self.html, tok)
 
     def test_patient_payable_never_in_generated_pdf_code(self):
         # billpdf.js must never read the Patient Payable array

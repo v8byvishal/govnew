@@ -82,7 +82,7 @@ class FrontendInvariantTests(unittest.TestCase):
     def test_patient_payable_never_prints(self):
         # Kept internally and shown on screen only; the PDF generator never
         # reads it (asserted in test_pdf_output) and no print CSS remains.
-        self.assertIn("annexTbl('Patient Payable (claim me nahi joda)',d.pp,'x')", self.html)
+        self.assertIn("annexTbl('Patient Payable (not added to claim)',d.pp,'x')", self.html)
         self.assertNotIn("@media print", self.html)
         self.assertNotIn("window.print", self.html)
         self.assertIn("items:r.items.filter(i=>!i.pp),pp:r.items.filter(i=>i.pp)", self.html)

@@ -110,6 +110,22 @@ console.log('synthetic_merge_page_nomerge.pdf written');
 // user-approved manual merge of MEDICINE A only (different rates)
 fs.writeFileSync(path.join(outDir, 'synthetic_merge_manual.pdf'), generate(mergeFx, 'page', undefined, { MEDICINEA: true }));
 console.log('synthetic_merge_manual.pdf written');
+// browser-path test: jsPDF resolved from the global (window.jspdf in the
+// packaged app) with NO input.jsPDF — this is the path that threw
+// "root is not defined" in the browser before the globalThis fix.
+{
+  globalThis.jspdf = { jsPDF };
+  const fx2 = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/synthetic_merge.json'), 'utf8'));
+  const doc2 = GovClaimPdf.createPdf({
+    scheme: fx2.scheme, ward: fx2.ward, merge: true, breakupPos: 'page',
+    settings: fx2.settings, data: JSON.parse(JSON.stringify(fx2.data)),
+    R, wordsFn: words, isPh, isCn, isAn, isProc, fonts,
+  });
+  const buf2 = Buffer.from(doc2.output('arraybuffer'));
+  if (!buf2.toString('latin1', 0, 5).startsWith('%PDF')) throw new Error('browser-path output is not a PDF');
+  fs.writeFileSync(path.join(outDir, 'synthetic_merge_browserpath.pdf'), buf2);
+  console.log('browser-path PDF generation OK (%PDF header, no root reference)');
+}
 // golden-layout visual fixture: reference patient block + long main bill
 {
   const codes = Object.keys(R).slice(0, 130);
