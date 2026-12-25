@@ -12,7 +12,7 @@
  *
  * input: {scheme, ward, merge, breakupPos ('page'|'after'|'inline'),
  *         settings {paper, orient, top, right, bottom, left, font},
- *         data (bill state), R, wordsFn, isPh, isCn, isAn, isProc,
+ *         data (bill state), R, CR (active owner custom codes, optional), wordsFn, isPh, isCn, isAn, isProc,
  *         fonts {regular, bold} (base64 TTF, optional), jsPDF (optional class)}
  */
 (function (root, factory) {
@@ -55,19 +55,40 @@
     return ip + '_' + name + '_' + bill + '_' + pdfDate(p, today) + '.pdf';
   }
 
-  function groupedMerge(list, merge) {
+  function cents(v) { return Math.round((+v || 0) * 100); }
+  function qtyUnits(v) { return Math.round((+v || 0) * 1e6); }
+  function sourceRateCents(i) {
+    var q = qtyUnits(i.qty);
+    return q ? Math.round(cents(i.amt) * 1e6 / q) : cents(i.rate);
+  }
+  function groupedMerge(list, merge, isPharmacy) {
     if (!merge) return list.slice();
-    var m = {};
-    list.forEach(function (i) {
-      var k = i.name.toUpperCase().replace(/[^A-Z0-9%.]/g, '') + '|' + i.rate;
-      var o = m[k] || (m[k] = Object.assign({}, i, { qty: 0, amt: 0, c: 0 }));
-      o.qty += i.qty; o.amt += i.amt; o.c++;
+    var m = {}, order = [];
+    list.forEach(function (src) {
+      var full = String(src.name || '').toUpperCase().replace(/[^A-Z0-9%.]/g, '');
+      var k = isPharmacy ? full : full + '|' + cents(src.rate);
+      var o = m[k];
+      if (!o) {
+        o = m[k] = Object.assign({}, src, { qtyU: 0, amtC: 0, c: 0, sources: [], rateCents: {} });
+        order.push(o);
+      }
+      o.sources.push({ name: src.name, qty: +src.qty || 0, rate: +src.rate || 0, amt: +src.amt || 0 });
+      o.qtyU += qtyUnits(src.qty);
+      o.amtC += cents(src.amt);
+      o.c++;
+      o.rateCents[sourceRateCents(src)] = true;
     });
-    return Object.values(m).sort(function (a, b) { return a.name.localeCompare(b.name); });
+    return order.map(function (o) {
+      o.qty = o.qtyU / 1e6;
+      o.amt = o.amtC / 100;
+      o.rate = o.qtyU ? o.amtC * 10000 / o.qtyU : 0;
+      o.diffRates = Object.keys(o.rateCents).length > 1;
+      return o;
+    }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
   }
 
   function createPdf(input) {
-    var R = input.R, data = input.data, scheme = input.scheme, w = input.ward || 0;
+    var R = input.R, CR = input.CR || {}, data = input.data, scheme = input.scheme, w = input.ward || 0;
     var st = Object.assign({ paper: 'A4', orient: 'portrait', top: 12, right: 12, bottom: 12, left: 12, font: 11 }, input.settings || {});
     var breakupPos = st.breakupPos || input.breakupPos || 'page';
     var merge = !!input.merge;
@@ -105,11 +126,23 @@
 
     var allItems = (d.items || []).concat(d.ex || []);
     var total = 0;
+    var sourceItems = (d.items || []).concat(d.ex || []);
     var body = rows.map(function (r) {
-      var x = R[r.code], rate = x ? x[w + 1] : 0;
+      var x = R[r.code], sn = r.customSnapshot || null, cu = !sn && CR[r.code] ? CR[r.code] : null;
+      var rate;
+      if (r.manualRate != null && r.manualRate !== '') rate = +r.manualRate || 0;
+      else if (sn) rate = sn.rates && sn.rates[w] != null ? +sn.rates[w] : 0;
+      else if (cu) { var cr = cu.rates || [cu.general_rate, cu.semi_rate, cu.private_rate]; rate = cr[w] == null ? 0 : +cr[w]; }
+      else rate = x ? x[w + 1] : 0;
       var amt = Math.round(rate * r.qty * r.f * 100) / 100;
       total += amt;
-      return [r.code, x ? x[0] : 'Code rate list me nahi', money(rate), qtyFmt(r.qty * r.f), money(amt)];
+      var src = null;
+      for (var si = 0; si < sourceItems.length; si++) {
+        if (String(sourceItems[si].code || '').toUpperCase() === String(r.code || '').toUpperCase()) { src = sourceItems[si].name; break; }
+      }
+      var desc = sn ? sn.description : x ? x[0] : cu ? cu.description : (src || 'Code rate list me nahi');
+      var badge = (sn || cu) ? ' — Owner Admin Custom Code' : (!x ? ' — Unverified / Missing Code' : '');
+      return [r.code, desc + badge, money(rate), qtyFmt(r.qty * r.f), money(amt)];
     });
     var annexGroups = {}, groupOrder = [];
     allItems.filter(input.isAn).forEach(function (i) {
@@ -171,9 +204,9 @@
       doc.setFont(fontName, 'bold'); doc.setFontSize(11 * sf); doc.setTextColor(11, 79, 77);
       doc.text(titleText, M.left, hy + 4);
       doc.setTextColor(20, 35, 43);
-      var merged = groupedMerge(list, merge);
-      var rowsA = merged.map(function (i) { return [i.name, money(i.rate), qtyFmt(i.qty), money(i.amt)]; });
-      rowsA.push(['', '', 'Total', money(list.reduce(function (n, i) { return n + i.amt; }, 0))]);
+      var merged = groupedMerge(list, merge, /pharmacy/i.test(titleText));
+      var rowsA = merged.map(function (i) { return [i.name + (i.diffRates ? ' — Different Source Rates' : ''), money(i.rate), qtyFmt(i.qty), money(i.amt)]; });
+      rowsA.push(['', '', 'Total', money(list.reduce(function (n, i) { return n + cents(i.amt); }, 0) / 100)]);
       doc.autoTable(Object.assign({}, tableStyles, {
         margin: { top: M.top, right: M.right, bottom: M.bottom, left: M.left },
         startY: hy + 6,
@@ -185,7 +218,12 @@
           2: { halign: 'right', cellWidth: 13 },
           3: { halign: 'right', cellWidth: 31 }
         },
-        footStyles: { fontStyle: 'bold' }
+        footStyles: { fontStyle: 'bold' },
+        didParseCell: function (data) {
+          if (data.section === 'body' && merged[data.row.index] && merged[data.row.index].diffRates) {
+            data.cell.styles.fillColor = [255, 243, 205];
+          }
+        }
       }));
       return doc.lastAutoTable.finalY;
     }
@@ -274,5 +312,5 @@
     return { regular: await b64('/fonts/DejaVuSans.ttf'), bold: await b64('/fonts/DejaVuSans-Bold.ttf') };
   }
 
-  return { createPdf: createPdf, suggestFilename: suggestFilename, savePdf: savePdf, loadFonts: loadFonts, _money: money };
+  return { createPdf: createPdf, suggestFilename: suggestFilename, savePdf: savePdf, loadFonts: loadFonts, _money: money, _groupedMerge: groupedMerge, _cents: cents };
 });

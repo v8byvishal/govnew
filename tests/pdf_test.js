@@ -89,7 +89,7 @@ if (!empty.endsWith('_25-12-2026.pdf')) throw new Error('fallback date failed: '
 console.log('filename cases OK:', refName, '|', messy, '|', empty);
 
 // --- generate fixture PDFs --------------------------------------------------
-const fixtures = ['reference_bill', 'synthetic_small', 'synthetic_railway'];
+const fixtures = ['reference_bill', 'synthetic_small', 'synthetic_railway', 'synthetic_merge'];
 for (const name of fixtures) {
   const fx = JSON.parse(fs.readFileSync(path.join(ROOT, `tests/fixtures/${name}.json`), 'utf8'));
   for (const pos of ['page', 'after', 'inline']) {
@@ -103,3 +103,32 @@ for (const name of fixtures) {
 const refFx = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/reference_bill.json'), 'utf8'));
 fs.writeFileSync(path.join(outDir, 'reference_bill_page_nomerge.pdf'), generate(refFx, 'page', false));
 console.log('reference_bill_page_nomerge.pdf written');
+const mergeFx = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/synthetic_merge.json'), 'utf8'));
+fs.writeFileSync(path.join(outDir, 'synthetic_merge_page_nomerge.pdf'), generate(mergeFx, 'page', false));
+console.log('synthetic_merge_page_nomerge.pdf written');
+
+// --- smart same-name merge unit checks (exact-name identity only) -------
+{
+  const gm = GovClaimPdf._groupedMerge;
+  const item = (name, rate, qty) => ({ dept: 'IP Pharmacy', name, rate, qty, amt: Math.round(rate * qty * 100) / 100 });
+  const diff = gm([item('MEDICINE A', 100, 5), item('Medicine A', 120, 3)], true, true);
+  if (diff.length !== 1 || diff[0].qty !== 8 || diff[0].amt !== 860 || !diff[0].diffRates ||
+      Math.abs(diff[0].rate - 107.5) > 1e-9 || diff[0].sources.length !== 2) {
+    throw new Error('different-rate merge failed: ' + JSON.stringify(diff));
+  }
+  const same = gm([item('MEDICINE B', 50, 2), item('MEDICINE B', 50, 2)], true, true);
+  if (same.length !== 1 || same[0].qty !== 4 || same[0].amt !== 200 || same[0].diffRates) {
+    throw new Error('same-rate merge failed: ' + JSON.stringify(same));
+  }
+  const strengths = gm([item('MEDICINE A 100MG', 100, 1), item('MEDICINE A 250MG', 100, 1)], true, true);
+  if (strengths.length !== 2) throw new Error('different strengths must not merge');
+  const forms = gm([item('MEDICINE A TAB', 100, 1), item('MEDICINE A CAPSULE', 100, 1)], true, true);
+  if (forms.length !== 2) throw new Error('different formulations must not merge');
+  const similar = gm([item('MEDICINE A', 100, 1), item('MEDICINE AA', 100, 1)], true, true);
+  if (similar.length !== 2) throw new Error('similar-but-different names must not merge');
+  const qtyOnly = gm([item('MEDICINE C', 75, 1), item('MEDICINE C', 75, 9)], true, true);
+  if (qtyOnly.length !== 1 || qtyOnly[0].diffRates || qtyOnly[0].amt !== 750) {
+    throw new Error('quantity-only difference must not flag different rates');
+  }
+  console.log('smart merge unit checks OK');
+}

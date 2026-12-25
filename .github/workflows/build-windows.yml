@@ -64,7 +64,7 @@ jobs:
         with:
           name: GovClaim-Studio-windows
           path: |
-            release/GovClaim-Studio-1.0.2-windows.zip
+            release/GovClaim-Studio-1.0.3-windows.zip
             release/SHA256SUMS.txt
       - name: Attach ZIP to GitHub Release (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
@@ -72,7 +72,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $zip = "release/GovClaim-Studio-1.0.2-windows.zip"
+          $zip = "release/GovClaim-Studio-1.0.3-windows.zip"
           $exe = "dist/GovClaim Studio.exe"
           $zipHash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
           $exeHash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
@@ -81,8 +81,8 @@ jobs:
 
           - Unzip, then double-click **GovClaim Studio.exe**. All data is stored in the sibling **GovClaim Studio_Data** folder (created on first run, preserved across updates).
           - GovClaim Studio.exe: $((Get-Item $exe).Length) bytes, SHA-256: $exeHash
-          - GovClaim-Studio-1.0.2-windows.zip: $((Get-Item $zip).Length) bytes, SHA-256: $zipHash
+          - GovClaim-Studio-1.0.3-windows.zip: $((Get-Item $zip).Length) bytes, SHA-256: $zipHash
 
-          Includes the full offline workflow (CGHS/Railway bills, bundled PDF.js, workbook rates), Smart Search local retrieval with evidence, and backup/restore. Verify any download with `SHA256SUMS.txt`. See USER_GUIDE.md inside the ZIP.
+          Includes the full offline workflow (CGHS/Railway bills, bundled PDF.js, workbook rates), Saved Bills management with recycle bin, smart same-name medicine merging, Owner Admin custom codes, Smart Search local retrieval with evidence, and backup/restore. Verify any download with `SHA256SUMS.txt`. See USER_GUIDE.md inside the ZIP.
           "@
           gh release create ${{ github.ref_name }} $zip release/SHA256SUMS.txt --title "GovClaim Studio ${{ github.ref_name }}" --notes $notes

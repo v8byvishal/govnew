@@ -5,7 +5,7 @@ Produces:
   release/GovClaim Studio/GovClaim Studio.exe
   release/GovClaim Studio/GovClaim Studio_Data/<empty structure, created on first run anyway>
   release/GovClaim Studio/USER_GUIDE.md, RAG_ARCHITECTURE.md, VERSION.txt
-  release/GovClaim-Studio-1.0.0-windows.zip
+  release/GovClaim-Studio-<version>-windows.zip
   release/SHA256SUMS.txt
 Works on Windows (the real build) and Linux (for verification builds).
 """
@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 APP = "GovClaim Studio"
 DATA = "GovClaim Studio_Data"
-SUBDIRS = ["Database", "RateCatalogues", "Documents", "Backups", "RAG/Sources", "Logs", "Configuration"]
+SUBDIRS = ["Database", "RateCatalogues", "Documents", "Backups", "RAG/Sources", "Logs", "Configuration", "Cache/Temp"]
 
 
 def sha256(p):
@@ -33,7 +33,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--exe", default=str(ROOT / "dist" / "GovClaim Studio.exe"))
     ap.add_argument("--out", default=str(ROOT / "release"))
-    ap.add_argument("--version", default="1.0.2")
+    ap.add_argument("--version", default="1.0.3")
     args = ap.parse_args()
 
     exe = Path(args.exe)
@@ -72,7 +72,7 @@ def main():
         f"Build platform: {'Windows' if exe.suffix.lower()=='.exe' else 'other'}\n"
         f"EXE: GovClaim Studio.exe ({exe_rel.stat().st_size} bytes, sha256 {sha256(exe_rel)})\n"
         f"Data folder (created on first run, workbooks pre-seeded in this ZIP): {DATA}/\n"
-        f"  Database, RateCatalogues, Documents, Backups, RAG, Logs, Configuration\n"
+        f"  Database, RateCatalogues, Documents, Backups, RAG, Logs, Configuration, Cache\n"
         + "\n".join(workbook_lines) + "\n"
         f"Bundled rates.json: {rag_json.stat().st_size if rag_json.exists() else 0} bytes\n"
         f"Bundled PDF.js: pdf.min.js + pdf.worker.min.js (Apache-2.0, local files)\n"

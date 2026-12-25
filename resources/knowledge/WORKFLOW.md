@@ -29,17 +29,39 @@ are not added to the claim total and never appear in printed bills or
 generated claim PDFs.
 
 ## Pharmacy and consumables
-Pharmacy and consumable breakup lines appear in the annexure. The
-"Chhuta hua pharmacy / consumable" search looks inside the current
-bill only. If an item is genuinely missing, add it manually with its
-name, quantity and rate; it is included in the annexure and totals as
-entered, and the entry is highlighted for review.
+With Medicine merge on, pharmacy items sharing the exact same normalized
+full name merge even at different source rates: quantities and amounts
+add up (paise-integer arithmetic), the shown rate is the weighted average
+(total amount / total quantity), and rows whose effective source unit
+rates differ are highlighted and labelled Different Source Rates with an
+Inspect source rates breakdown. Different strengths, formulations or
+brands are different names and never merge automatically — similar names
+are flagged for manual checking only. Patient Payable items are never
+merged into claim totals and never printed.
 
 ## Saving, revisions and reopening
 Save stores a new revision every time; older revisions are never
-overwritten. Use Saved bills to reopen the latest revision of any bill.
-Closing the app never deletes data: everything lives in
-GovClaim Studio_Data next to the EXE.
+overwritten, and the complete bill state (patient details, extracted
+lines, source rows, manual corrections, print settings, scheme/ward,
+document id) is kept. Saved Bills supports search by patient name,
+bill number and IP/BPLIP, View (read-only preview), Reopen, Edit,
+Previous Revisions (view or restore an earlier revision as a new latest
+revision), and Delete to the Recycle Bin with restore. Permanent
+deletion needs the Owner Admin password and removes only that bill's
+records — source PDFs in Documents/ are retained.
+
+## Owner security, custom codes and code review
+Owner identity is fixed: Vishal Chauhan Admin. Set the Owner Admin
+password once in Data & Backup (first run); it is stored as a salted
+PBKDF2 hash and gates only permanent deletion, custom-code changes and
+backup restore. Forgotten password: run
+`GovClaim Studio.exe --reset-owner-password` beside the EXE.
+Custom Codes are Owner Admin entries outside the official workbooks,
+always labelled as custom, searchable, deactivatable, and snapshotted
+into saved bills. Code Review shows each entered code, its source
+description, official-catalogue status and the selected ward rate;
+missing codes may become custom codes or stay unresolved — official
+rates are never fabricated and workbooks are never modified.
 
 ## Save PDF and Print
 

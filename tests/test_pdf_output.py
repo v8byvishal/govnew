@@ -49,7 +49,8 @@ class PdfOutputTests(unittest.TestCase):
     # 1/8/9: no internal counters, no Patient Payable, no browser/app headers
     def test_no_internal_processing_info_in_any_pdf(self):
         for name in ["reference_bill_page", "reference_bill_after", "reference_bill_inline",
-                     "reference_bill_page_nomerge", "synthetic_small_page", "synthetic_railway_page"]:
+                     "reference_bill_page_nomerge", "synthetic_small_page", "synthetic_railway_page",
+                     "synthetic_merge_page", "synthetic_merge_page_nomerge"]:
             text = self.joined(name)
             self.assertNotIn("merge ke baad", text, name)
             self.assertNotIn("214 lines", text, name)
@@ -139,10 +140,39 @@ class PdfOutputTests(unittest.TestCase):
         for t in annex_pages[1:]:
             self.assertIn("Particulars", t)  # header repeats
 
+    def test_smart_merge_different_rates_weighted_average(self):
+        # MEDICINE A: 100x5 + 120x3 -> qty 8, amount 860.00, rate 107.50, flagged.
+        text = self.norm(self.joined("synthetic_merge_page"))
+        self.assertIn("Different Source Rates 107.50 8 860.00", text)
+        self.assertIn("MEDICINE A", text)
+        self.assertIn("₹3,710.00", text)      # main total includes custom row + pharmacy
+        self.assertIn("1,360.00", text)       # pharmacy breakup total
+        self.assertIn("OWN001", text)
+        self.assertIn("Owner added procedure", text)
+        self.assertIn("Owner Admin Custom Code", text)
+        self.assertIn("2,000.00", text)
+
+    def test_smart_merge_keeps_different_strengths_and_forms_separate(self):
+        text = self.norm(self.joined("synthetic_merge_page"))
+        self.assertIn("MEDICINE A 250MG TAB", text)
+        self.assertIn("MEDICINE A 100MG CAPSULE", text)
+        # Same-rate MEDICINE B merges without the different-rates warning.
+        self.assertIn("MEDICINE B 50.00 4 200.00", text)
+        self.assertEqual(text.count("Different Source Rates"), 1)
+
+    def test_smart_merge_off_keeps_source_rows(self):
+        text = self.norm(self.joined("synthetic_merge_page_nomerge"))
+        self.assertNotIn("Different Source Rates", text)
+        self.assertNotIn("107.50", text)
+        self.assertIn("MEDICINE A 100.00 5 500.00", text)
+        self.assertIn("Medicine A 120.00 3 360.00", text)
+        self.assertIn("₹3,710.00", text)
+
     def test_filename_cases_run_in_node_harness(self):
         # 7/14: node harness asserts exact naming incl. fallbacks
         self.assertIn("BPLIP44061_MR_SANTOSH_KUMAR_SHARMA_33538_05-12-2026.pdf", self.log)
         self.assertIn("filename cases OK", self.log)
+        self.assertIn("smart merge unit checks OK", self.log)
 
 
 class PrintPathInvariantTests(unittest.TestCase):
@@ -181,6 +211,24 @@ class PrintPathInvariantTests(unittest.TestCase):
         self.assertIn("if(id=='pr')return print();", self.html)
         pdf_handler = self.html.split("if(id=='pdf')")[1].split("if(id=='bk')")[0]
         self.assertNotIn("print(", pdf_handler)
+
+    def test_smart_merge_ui_rules(self):
+        self.assertIn("isPharm=/pharmacy/i.test(t)", self.html)
+        self.assertIn("Different Source Rates", self.html)
+        self.assertIn("Inspect source rates", self.html)
+        self.assertIn("fullKey", self.html)
+        self.assertIn("merge-warn", self.html)
+
+    def test_saved_bills_and_owner_ui(self):
+        for label in ("View Bill", "Reopen Bill", "Edit Bill", "Previous Revisions",
+                      "Restore Bill", "Permanent Delete", "Recycle Bin"):
+            self.assertIn(label, self.html)
+        self.assertIn("Owner: Vishal Chauhan Admin", self.html)
+        self.assertNotIn('id="ownerName"', self.html)
+        self.assertIn("Custom Codes", self.html)
+        self.assertIn("Code Review", self.html)
+        self.assertIn("Unverified / Missing Code", self.html)
+        self.assertIn("No rate invented", self.html)
 
     def test_patient_payable_never_in_generated_pdf_code(self):
         # billpdf.js must never read the Patient Payable array

@@ -86,7 +86,9 @@ class FrontendInvariantTests(unittest.TestCase):
         self.assertIn("items:r.items.filter(i=>!i.pp),pp:r.items.filter(i=>i.pp)", self.html)
 
     def test_deterministic_totals_come_from_embedded_table(self):
-        self.assertIn("const x=R[r.code],rate=x?x[w+1]:0,amt=Math.round(rate*r.qty*r.f*100)/100", self.html)
+        self.assertIn("rate=rateFor(r),amt=Math.round(rate*r.qty*r.f*100)/100", self.html)
+        self.assertIn("if(r.manualRate!=null", self.html)  # explicit user-entered rate only
+        self.assertIn("snapshotCustom(r)", self.html)       # frozen custom snapshot wins
 
 
 class StoreTests(unittest.TestCase):

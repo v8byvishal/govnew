@@ -20,6 +20,7 @@ GovClaim Studio/
     RAG/                       local search indexes (RAG/Sources = your extra docs)
     Logs/                      app.log
     Configuration/             exported settings copy
+    Cache/Temp/                disposable working files (auto-cleaned; never documents)
 ```
 
 **Update rule:** replacing/updating the EXE never touches
@@ -53,9 +54,51 @@ folder together. The exact data-folder path is shown in the app under
 7. Missing pharmacy/consumable items: use the search box (finds them in
    the current bill), or add them manually (they are highlighted).
 8. Click **Save**. Every save is a new revision; old revisions are kept.
-   Reopen any bill later from **Saved bills**.
+   Manage bills any time from **Saved Bills**: search by patient name,
+   bill number or IP/BPLIP, then **View Bill**, **Reopen Bill**,
+   **Edit Bill**, **Previous Revisions** (view/restore an older revision
+   as a new latest revision) or move a bill to the **Recycle Bin**
+   (restore it later, or permanently delete it as Owner Admin).
 9. **Print settings** (paper, orientation, margins, font, annexure on/off),
-   then **Print / PDF**.
+   then **Save PDF** (direct PDF file) or **Print / PDF**.
+
+## Medicine merging
+
+With **Medicine merge** on, pharmacy items with the *exactly same
+normalized full name* merge — even when source rates differ. Quantities
+and amounts are added with decimal-safe (paise-integer) arithmetic; the
+displayed rate is the weighted average `total amount / total quantity`.
+A merged row whose effective source unit rates differ is highlighted in
+amber and labelled **Different Source Rates**; open **Inspect source
+rates** on screen to see every original rate, quantity and amount.
+Different strengths, formulations or dosage forms are different full
+names and are never merged (similar names are only flagged for manual
+checking). The merged amount always equals the sum of the source
+amounts exactly, and the claim total never changes because of merging.
+
+## Owner security, custom codes and code review
+
+The application owner is fixed as **Vishal Chauhan Admin** and cannot be
+edited in any setting. On first use, open **Data & Backup** and set an
+Owner Admin password (stored only as a salted PBKDF2 hash — never in
+plain text, and there is no default password). Ordinary bill work never
+asks for it; it is required only for permanent bill deletion, custom-code
+changes, and backup restore. If you forget it, close the app and run
+`GovClaim Studio.exe --reset-owner-password` from a command prompt next
+to the EXE — physical access to your folder is required, and the old
+password is never shown.
+
+**Custom Codes** (Owner Admin) lets you add extra codes that are not in
+the official ward workbooks, with per-ward rates, unit, source, effective
+date and notes. They are always labelled *Owner Admin Custom Code* —
+never as official CGHS codes — and can be deactivated without changing
+bills saved earlier (saved bills keep their own rate snapshot).
+
+**Code Review** lists every code used in the current bill with its
+source description, whether it exists in the official catalogue, the
+selected ward and its rate. Missing/unverified codes can be added as a
+custom code or left unresolved; rates are never invented, and the
+official workbooks are never modified.
 
 ## Smart Search (offline)
 
@@ -95,8 +138,10 @@ now and then. It is the complete application state.
 - *Browser didn't open:* the app log (`Logs/app.log`) shows the local
   address; paste it into the browser. The app only listens on this
   computer, never on the network.
-- *“Code rate list me nahi”:* the code is not in the rate table. Check
-  spelling, or add the item manually as pharmacy/consumable.
+- *“Code rate list me nahi” / unverified code:* open **Code Review**.
+  The code is not in the official billing table — verify it, add it as an
+  Owner Admin custom code with explicit rates, or leave it unresolved.
+  No rate is ever invented.
 - *Milaan difference:* a department line was missed at upload, or a
   Patient Payable line is mixed in — the panel shows the exact gap.
 - *Self-check:* run `GovClaim Studio.exe --selftest` from a command

@@ -12,6 +12,7 @@ Usage:
     GovClaim Studio.exe --port 18765   use a specific localhost port
 """
 import argparse
+import getpass
 import hashlib
 import json
 import os
@@ -26,7 +27,7 @@ from urllib.parse import urlparse, parse_qs, unquote
 from govclaim_store import DATA_DIR_NAME, Store
 from govclaim_rag import Rag
 
-VERSION = "1.0.2"
+VERSION = "1.0.3"
 WORKBOOK_NAMES = ["Cghs_Rate_GENERAL_WARD.xlsx", "CGHS_SEMI_PRIVATE_WARD.xlsx",
                   "CGHS_PRIVATE_WARD.xlsx"]
 MAX_BODY = 64 * 1024 * 1024  # 64 MB hard cap for uploads
@@ -137,7 +138,19 @@ def make_handler(app):
                 if path == "/api/settings":
                     return self.send_json(store.get_settings())
                 if path == "/api/claims":
-                    return self.send_json(store.list_claims(query.get("q", [""])[0]))
+                    return self.send_json(store.list_claims(
+                        query.get("q", [""])[0],
+                        include_deleted=query.get("deleted", [""])[0] in ("1", "true", "True"),
+                        limit=query.get("limit", ["100"])[0]))
+                if path == "/api/security/status":
+                    return self.send_json(store.owner_status())
+                if path == "/api/custom-codes":
+                    raw_active = query.get("active", [None])[0]
+                    active = True if raw_active == "1" else False if raw_active == "0" else None
+                    return self.send_json(store.list_custom_codes(
+                        query.get("q", [""])[0], active=active))
+                if path == "/api/codes/report":
+                    return self.send_json(store.code_report())
                 if path == "/api/system/info":
                     info = store.info()
                     info.update({"version": VERSION})
@@ -151,6 +164,10 @@ def make_handler(app):
                         return self.send_json({}, 404)
                     claim = store.get_claim(claim_id)
                     return self.send_json(claim) if claim else self.send_json({}, 404)
+                if path == "/api/claims-meta/history":
+                    return self.send_json(store.claim_history(
+                        query.get("scheme", [""])[0], query.get("bill", [""])[0],
+                        limit=query.get("limit", ["100"])[0]))
                 if path == "/api/claims-meta/revisions":
                     return self.send_json(store.claim_revisions(
                         query.get("scheme", [""])[0], query.get("bill", [""])[0]))
@@ -184,6 +201,46 @@ def make_handler(app):
                 if path == "/api/claims":
                     rev = store.save_claim(obj)
                     return self.send_json({"rev": rev})
+                if path == "/api/security/setup":
+                    return self.send_json(store.setup_owner_password(obj.get("password", "")))
+                if path == "/api/security/verify":
+                    return self.send_json(store.verify_owner_password(obj.get("password", "")))
+                if path == "/api/security/change":
+                    return self.send_json(store.change_owner_password(
+                        obj.get("currentPassword", ""), obj.get("newPassword", "")))
+                if path == "/api/security/lock":
+                    return self.send_json(store.lock_admin_session())
+                if path == "/api/custom-codes":
+                    store.authorize_admin(admin_token=obj.get("adminToken"),
+                                          password=obj.get("password"))
+                    return self.send_json(store.upsert_custom_code(obj))
+                if path == "/api/custom-codes/status":
+                    store.authorize_admin(admin_token=obj.get("adminToken"),
+                                          password=obj.get("password"))
+                    return self.send_json(store.set_custom_code_active(
+                        obj.get("code", ""), bool(obj.get("active"))))
+                if path == "/api/custom-codes/delete":
+                    store.authorize_admin(admin_token=obj.get("adminToken"),
+                                          password=obj.get("password"))
+                    return self.send_json(store.delete_custom_code(obj.get("code", "")))
+                if path == "/api/codes/check":
+                    return self.send_json(store.check_codes(obj.get("codes") or []))
+                if path == "/api/claims-meta/delete":
+                    return self.send_json(store.delete_claim_to_recycle(
+                        obj.get("scheme", ""), obj.get("bill", ""), obj.get("reason", "")))
+                if path == "/api/claims-meta/restore-deleted":
+                    return self.send_json(store.restore_claim_from_recycle(
+                        obj.get("scheme", ""), obj.get("bill", "")))
+                if path == "/api/claims-meta/permanent-delete":
+                    store.authorize_admin(admin_token=obj.get("adminToken"),
+                                          password=obj.get("password"))
+                    if obj.get("confirmBill") and obj.get("confirmBill") != obj.get("bill"):
+                        raise ValueError("confirmation bill number does not match")
+                    return self.send_json(store.permanent_delete_claim(
+                        obj.get("scheme", ""), obj.get("bill", "")))
+                if path == "/api/claims-meta/restore-revision":
+                    return self.send_json({"rev": store.restore_revision(
+                        int(obj.get("claimId") or obj.get("id") or 0))})
                 if path == "/api/rag/search":
                     return self.send_json(rag.search(
                         obj.get("q", ""), doc_id=obj.get("docId") or None,
@@ -210,7 +267,9 @@ def make_handler(app):
                     return self.send_json(store.create_backup(
                         include_documents=bool(obj.get("includeDocuments", True))))
                 if path == "/api/system/restore":
-                    result = store.restore_backup(obj.get("name", ""))
+                    result = store.restore_backup(
+                        obj.get("name", ""), admin_token=obj.get("adminToken"),
+                        password=obj.get("password"))
                     # Indexes must reflect the restored database/mappings.
                     rag.rebuild()
                     return self.send_json({"restored": result["restored"]})
@@ -321,6 +380,58 @@ def selftest(data_dir):
         status, settings = call_json("GET", "/api/settings")
         check("settings round-trip", settings.get("paper") == "A4")
 
+        # Owner identity + password lifecycle (no default password anywhere).
+        status, sec = call_json("GET", "/api/security/status")
+        check("fixed owner identity is Vishal Chauhan Admin",
+              status == 200 and sec.get("ownerName") == "Vishal Chauhan Admin")
+        check("owner password starts unset (first-run setup required)",
+              sec.get("passwordSet") is False)
+        status, _ = call_json("POST", "/api/settings",
+                              {"ownerName": "Mallory", "owner_name": "Mallory", "paper": "A4"})
+        status, settings = call_json("GET", "/api/settings")
+        status, sec = call_json("GET", "/api/security/status")
+        check("owner identity cannot be changed through settings",
+              "ownerName" not in settings and "owner_name" not in settings
+              and sec.get("ownerName") == "Vishal Chauhan Admin")
+        status, _ = call_json("POST", "/api/security/setup", {"password": "short"})
+        check("too-short owner password rejected", status == 400)
+        status, setup = call_json("POST", "/api/security/setup",
+                                  {"password": "selftest-owner-password"})
+        admin_token = setup.get("adminToken", "") if isinstance(setup, dict) else ""
+        check("first-run owner password setup", status == 200 and setup.get("passwordSet") is True)
+        status, _ = call_json("POST", "/api/security/setup",
+                              {"password": "selftest-owner-password"})
+        check("second setup attempt rejected once password exists", status in (400, 403))
+        status, _ = call_json("POST", "/api/security/verify", {"password": "wrong-password"})
+        check("incorrect owner password rejected", status == 403)
+        status, verified = call_json("POST", "/api/security/verify",
+                                     {"password": "selftest-owner-password"})
+        admin_token = verified.get("adminToken", admin_token)
+        check("owner password verifies and mints a session token",
+              status == 200 and bool(admin_token))
+
+        # Custom codes: admin-gated, never colliding with official codes.
+        custom = {"code": "SELFTESTC1", "description": "Self-test custom code",
+                  "generalRate": 111, "semiRate": 222, "privateRate": 333,
+                  "unit": "per day", "source": "selftest", "effectiveDate": "2026-01-01",
+                  "notes": "selftest", "active": True}
+        status, _ = call_json("POST", "/api/custom-codes", custom)
+        check("custom code creation blocked without owner authentication", status == 403)
+        status, saved_custom = call_json("POST", "/api/custom-codes",
+                                         {**custom, "adminToken": admin_token})
+        check("owner custom code created with ward rates",
+              status == 200 and saved_custom.get("rates") == [111.0, 222.0, 333.0])
+        status, custom_list = call_json("GET", "/api/custom-codes?q=SELFTESTC1&active=1")
+        check("custom code searchable", status == 200 and len(custom_list) == 1)
+        status, _ = call_json("POST", "/api/custom-codes",
+                              {"code": "LB001", "description": "Forged official",
+                               "generalRate": 1, "adminToken": admin_token})
+        check("custom code cannot impersonate an official workbook code", status == 400)
+        status, report = call_json("GET", "/api/codes/report")
+        check("code report counts official catalogue without fabrication",
+              status == 200 and report.get("officialWorkbookCodes") == 2594
+              and report.get("customActive") == 1, str(report)[:160])
+
         claim = {
             "scheme": "Railway", "bill": "SELFTEST-1", "name": "Self Test",
             "ip": "IP1", "ward": 0, "total": 1000.0,
@@ -339,6 +450,31 @@ def selftest(data_dir):
         status, fetched = call_json("GET", f"/api/claims/{cid}")
         check("claim reopened with Patient Payable kept internal",
               fetched["data"]["pp"] and fetched["data"]["pp"][0]["amt"] == 5)
+        status, _ = call_json("POST", "/api/claims-meta/delete",
+                              {"scheme": "Railway", "bill": "SELFTEST-1"})
+        status, listing = call_json("GET", "/api/claims?q=SELFTEST")
+        check("soft delete moves bill to recycle bin", status == 200 and len(listing) == 0)
+        status, recycled = call_json("GET", "/api/claims?q=SELFTEST&deleted=1")
+        check("recycled bill listed only in recycle bin",
+              status == 200 and len(recycled) == 1 and recycled[0].get("deleted_at"))
+        status, _ = call_json("POST", "/api/claims-meta/restore-deleted",
+                              {"scheme": "Railway", "bill": "SELFTEST-1"})
+        status, listing = call_json("GET", "/api/claims?q=SELFTEST")
+        check("bill restored from recycle bin", status == 200 and len(listing) == 1)
+        temp_claim = dict(claim)
+        temp_claim["bill"] = "SELFTEST-PERM"
+        temp_claim["data"] = {**claim["data"], "p": {"bill": "SELFTEST-PERM"}}
+        call_json("POST", "/api/claims", temp_claim)
+        status, _ = call_json("POST", "/api/claims-meta/permanent-delete",
+                              {"scheme": "Railway", "bill": "SELFTEST-PERM"})
+        check("permanent deletion blocked without owner authentication", status == 403)
+        status, deleted = call_json("POST", "/api/claims-meta/permanent-delete",
+                                    {"scheme": "Railway", "bill": "SELFTEST-PERM",
+                                     "adminToken": admin_token,
+                                     "confirmBill": "SELFTEST-PERM"})
+        status, listing = call_json("GET", "/api/claims?q=SELFTEST-PERM&deleted=1")
+        check("permanent deletion removes only that bill",
+              status == 200 and deleted.get("revisions") == 1 and len(listing) == 0)
         mappings = store.list_mappings()
         check("code correction harvested as mapping (no patient data)",
               any(m["code"] == "LB001" and "Self" not in m["display"] for m in mappings))
@@ -402,8 +538,12 @@ def selftest(data_dir):
               str(wb_in_backup))
         # Mutate then restore: the saved claim must survive the round-trip.
         store.put_settings({"paper": "Letter"})
-        status, restored = call_json("POST", "/api/system/restore", {"name": backup.get("name", "")})
-        check("restore succeeds", status == 200 and bool(restored.get("restored")))
+        status, _ = call_json("POST", "/api/system/restore", {"name": backup.get("name", "")})
+        check("backup restore blocked without owner authentication once password is set",
+              status == 403)
+        status, restored = call_json("POST", "/api/system/restore",
+                                     {"name": backup.get("name", ""), "adminToken": admin_token})
+        check("restore succeeds for authenticated owner", status == 200 and bool(restored.get("restored")))
         status, settings2 = call_json("GET", "/api/settings")
         check("restore brought back pre-backup settings", settings2.get("paper") == "A4")
         status, listing2 = call_json("GET", "/api/claims?q=SELFTEST")
@@ -412,7 +552,7 @@ def selftest(data_dir):
         info = store.info()
         check("data folder layout present",
               all((Path(data_dir) / d).is_dir() for d in
-                  ["Database", "RateCatalogues", "Documents", "Backups", "RAG", "Logs", "Configuration"]))
+                  ["Database", "RateCatalogues", "Documents", "Backups", "RAG", "Logs", "Configuration", "Cache/Temp"]))
         check("three ward workbooks seeded",
               len(info["rateCatalogues"]) == 3, str(info["rateCatalogues"]))
     finally:
@@ -427,10 +567,23 @@ def selftest(data_dir):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="GovClaim Studio")
     parser.add_argument("--selftest", action="store_true", help="run built-in verification and exit")
+    parser.add_argument("--reset-owner-password", action="store_true",
+                        help="local-console recovery: set a new owner password and exit")
     parser.add_argument("--port", type=int, default=0, help="localhost port (0 = auto)")
     parser.add_argument("--no-browser", action="store_true", help="do not open the browser")
     parser.add_argument("--data-dir", default=None, help="override GovClaim Studio_Data location")
     args = parser.parse_args(argv)
+
+    if args.reset_owner_password:
+        store = make_store(args.data_dir)
+        pw1 = getpass.getpass("New owner password (min 8 characters): ")
+        pw2 = getpass.getpass("Confirm new owner password: ")
+        if pw1 != pw2:
+            print("Passwords do not match; nothing was changed.")
+            return 2
+        store.reset_owner_password(pw1)
+        print("Owner password reset for Vishal Chauhan Admin.")
+        return 0
 
     if args.selftest:
         return selftest(args.data_dir)

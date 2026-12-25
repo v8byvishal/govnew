@@ -105,7 +105,36 @@ railway = {
                  "factors": {r["code"]: factors.get(id(r), 1) for r in rail_rows}},
 }
 
-for name, fx in [("reference_bill", reference), ("synthetic_small", small), ("synthetic_railway", railway)]:
+# Same-name medicine merging: same normalized name with different source
+# rates merges to the exact amount sum at the weighted-average rate, while
+# different strengths/formulations stay separate. Also carries an owner
+# custom-code row snapshot (rates frozen at save time).
+merge_items = [
+    {"dept": "IP Pharmacy", "name": "MEDICINE A", "rate": 100, "qty": 5, "amt": 500, "code": ""},
+    {"dept": "IP Pharmacy", "name": "Medicine A", "rate": 120, "qty": 3, "amt": 360, "code": ""},
+    {"dept": "IP Pharmacy", "name": "MEDICINE A 250MG TAB", "rate": 100, "qty": 2, "amt": 200, "code": ""},
+    {"dept": "IP Pharmacy", "name": "MEDICINE A 100MG CAPSULE", "rate": 100, "qty": 1, "amt": 100, "code": ""},
+    {"dept": "IP Pharmacy", "name": "MEDICINE B", "rate": 50, "qty": 2, "amt": 100, "code": ""},
+    {"dept": "IP Pharmacy", "name": "MEDICINE B", "rate": 50, "qty": 2, "amt": 100, "code": ""},
+]
+synthetic_merge = {
+    "label": "synthetic smart medicine merge + custom snapshot row",
+    "scheme": "CGHS", "ward": 0, "merge": True, "settings": SETTINGS,
+    "data": {
+        "p": {"bill": "MERGE-1", "ip": "MERGEIP1", "name": "Mr Merge Test",
+              "date": "03/02/2026", "age": "40Y/ 0M", "sex": "Male",
+              "doa": "01/02/2026 09:00 AM", "dod": "03/02/2026 10:00 AM"},
+        "rows": [{"code": "CN001", "qty": 1, "f": 1},
+                 {"code": "OWN001", "qty": 2, "f": 1,
+                  "customSnapshot": {"description": "Owner added procedure", "rates": [1000, 1100, 1200]}}],
+        "items": merge_items, "ex": [],
+        "pp": [{"dept": "Patient Payable", "name": "PP-SECRET-ITEM", "rate": 10, "qty": 1, "amt": 10, "code": "", "pp": 1}],
+        "off": {}, "hr": {}, "auto": True, "sum": {}, "lines": [], "docId": "",
+    },
+    "expected": {"total": 3710.0, "pharmacyTotal": 1360.0, "mergedPharmacy": 4, "rawPharmacy": 6},
+}
+
+for name, fx in [("reference_bill", reference), ("synthetic_small", small), ("synthetic_railway", railway), ("synthetic_merge", synthetic_merge)]:
     out = ROOT / "tests" / "fixtures" / f"{name}.json"
     out.write_text(json.dumps(fx, indent=1))
     print(out, "expected total", fx["expected"]["total"])
