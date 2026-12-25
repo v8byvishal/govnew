@@ -35,7 +35,7 @@ const jsPDF = sandbox.jspdf.jsPDF;
 const GovClaimPdf = require(path.join(ROOT, 'billpdf.js'));
 
 // --- dependencies extracted from the real index.html ----------------------
-const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').replace(/\r\n/g, '\n');
 const R = JSON.parse(html.match(/const R=(\{.*?\});\n/s)[1]);
 const wordsSrc = html.slice(html.indexOf('function words'), html.indexOf('function paper'));
 const words = new Function(wordsSrc + '; return words;')();
