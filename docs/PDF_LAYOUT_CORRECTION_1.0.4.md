@@ -75,3 +75,13 @@ attached, a page-by-page diff can be run against it.
 - CGHS/Railway calculations, catalogues, Saved Bills, revisions,
   Custom Codes, Owner Admin security, data folder and offline RAG are
   unchanged; v1.0.x data needs no migration for this release.
+
+## Published 1.0.4 release (measured)
+
+- ZIP `GovClaim-Studio-1.0.4-windows.zip`: 11,551,229 bytes,
+  SHA-256 `41ed0df51a8b26746f5232f21c0f80722948deffc6d991eb7fd3378072743f79`
+- EXE inside ZIP: 11,291,617 bytes,
+  SHA-256 `a249df9c084f6f03ba691567dcac8916281698f50138f2f15059ca0897b72559`
+- Download: https://github.com/v8byvishal/govnew/releases/tag/v1.0.4
+- CI: branch run 51753384635 success; tag run 51753560830 success
+  (70 regression tests, PyInstaller build, packaged selftest, smoke launch).
