@@ -101,3 +101,19 @@ golden-layout bill (browser-path test PDF rendered and inspected).
   resolution and file-writing code used by the EXE's browser UI.)
 - CGHS/Railway calculations, catalogues, saved bills/revisions, data
   folder and RAG unchanged.
+
+## Release
+
+- v1.0.6 published: https://github.com/v8byvishal/govnew/releases/tag/v1.0.6
+- EXE: 11,290,946 bytes, SHA-256 `3133193682ddcf8da80854d9ad74fb2dce124868d74d229e4e861213ac131518`
+- ZIP: 11,549,928 bytes, SHA-256 `832008f2a10b8f978fe84868359adb4343ace5f012c7aedcab69b506cfb84046`
+- Tag CI run 51762168680 and branch CI run 51762164435 both passed,
+  including the packaged-EXE smoke launch verifying the served
+  billpdf.js (no `root.jspdf`, has `globalThis.jspdf`) and English UI.
+- Note: the first v1.0.6 tag build's release step uploaded only the ZIP
+  (the EXE file itself was missing from the attach command); fixed in
+  the workflow and the release rebuilt (tag force-moved, no code change).
+  The golden-layout comparisons from 1.0.5 in
+  `docs/visual-regression/` remain valid for 1.0.6 (PDF layout code
+  unchanged in this release; only the jsPDF resolution and UI strings
+  changed).
