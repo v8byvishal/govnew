@@ -110,6 +110,21 @@ console.log('synthetic_merge_page_nomerge.pdf written');
 // user-approved manual merge of MEDICINE A only (different rates)
 fs.writeFileSync(path.join(outDir, 'synthetic_merge_manual.pdf'), generate(mergeFx, 'page', undefined, { MEDICINEA: true }));
 console.log('synthetic_merge_manual.pdf written');
+// golden-layout visual fixture: reference patient block + long main bill
+{
+  const codes = Object.keys(R).slice(0, 130);
+  const rows = codes.map((c, i) => ({ code: c, qty: (i % 5) + 1, f: 1 }));
+  const items = [];
+  for (let i = 0; i < 40; i++) items.push({ dept: 'IP Pharmacy', name: 'PHARMACY ITEM ' + String(i + 1).padStart(2, '0'), rate: 100 + i * 10, qty: 2, amt: (100 + i * 10) * 2, code: '' });
+  items.push({ dept: 'IP Pharmacy', name: 'MALIDENS I.V. 100ML', rate: 780.80, qty: 9, amt: 7027.20, code: '' });
+  items.push({ dept: 'IP Pharmacy', name: 'MALIDENS I.V. 100ML', rate: 819.84, qty: 6, amt: 4919.04, code: '' });
+  for (let i = 0; i < 8; i++) items.push({ dept: 'Ward Consumables', name: 'CONSUMABLE ITEM ' + String(i + 1).padStart(2, '0'), rate: 50 + i * 5, qty: 3, amt: (50 + i * 5) * 3, code: '' });
+  const fx = { scheme: 'CGHS', ward: 0, merge: true, settings: {}, data: {
+    p: { bill: 'BPL-ICR-33538', ip: 'BPLIP44061', name: 'MR. SANTOSH KUMAR SHARMA', date: '05/12/2026', age: '75Y/ 5M', doa: '18/10/2026 06:01 PM', dod: '05/12/2026 12:56 PM' },
+    rows, items, ex: [], pp: [], off: {}, hr: {}, auto: true, sum: {}, lines: [], manualMerges: {}, docId: '' } };
+  fs.writeFileSync(path.join(outDir, 'layout_visual.pdf'), generate(fx, 'page'));
+  console.log('layout_visual.pdf written');
+}
 
 // --- medicine merge unit checks (1.0.4: different rates stay separate) --
 {

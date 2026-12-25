@@ -51,7 +51,7 @@ class PdfOutputTests(unittest.TestCase):
         for name in ["reference_bill_page", "reference_bill_after", "reference_bill_inline",
                      "reference_bill_page_nomerge", "synthetic_small_page", "synthetic_railway_page",
                      "synthetic_merge_page", "synthetic_merge_page_nomerge", "synthetic_merge_manual",
-                     "synthetic_merge_after", "synthetic_merge_inline"]:
+                     "synthetic_merge_after", "synthetic_merge_inline", "layout_visual"]:
             text = self.joined(name)
             self.assertNotIn("merge ke baad", text, name)
             self.assertNotIn("214 lines", text, name)
@@ -73,8 +73,7 @@ class PdfOutputTests(unittest.TestCase):
     def test_reference_totals_and_counts(self):
         # 5/6/7/12: totals, breakup total, 53 merged, words
         text = self.joined("reference_bill_page")
-        self.assertIn("TOTAL AMOUNT: ₹1,93,361.58", text.replace("  ", " ") if "₹1,93,361.58" in text else text)
-        self.assertIn("1,93,361.58", text)
+        self.assertIn("TOTAL 1,93,361.58", self.norm(text))  # bordered TOTAL box
         self.assertIn("1,11,802.08", text)                # pharmacy breakup total
         self.assertEqual(text.count("PHARMACY ITEM"), 53)  # merged entries intact
         self.assertIn("In Words-", text)
@@ -87,48 +86,53 @@ class PdfOutputTests(unittest.TestCase):
         self.assertEqual(text.count("PHARMACY ITEM"), 60)
         self.assertIn("1,93,361.58", text)
 
-    def test_package_code_headings_and_rupee(self):
-        # 10/11: headings renamed, currency in headings, amounts numeric-only
+    def test_package_code_headings_and_rs_column(self):
+        # Golden headings; currency in its own narrow RS column, never
+        # attached inside the numeric amount cell.
         text = self.norm(self.joined("reference_bill_page"))
-        self.assertIn("Package Code", text)
-        self.assertIn("Rate (₹)", text)
-        self.assertIn("Total Amount", text)
-        self.assertNotIn("CGHS\nCODE", self.joined("reference_bill_page").upper())
-        self.assertNotIn(">CGHS CODE<", text.upper().replace(" ", ""))
-        self.assertNotIn("RS 1,93", text)  # amounts carry no RS prefix (₹ is in headings)
+        self.assertIn("PACKAGE CODE", text)
+        self.assertIn("PARTICULAR", text)
+        self.assertIn("RATE", text)
+        self.assertIn("QTY", text)
+        self.assertIn("TOTAL AMT", text)
+        self.assertNotIn("CGHS CODE", text)
+        self.assertRegex(text, r"\bRS\s+[\d,]+\.\d{2}\b")  # RS column precedes total amt
+        self.assertGreaterEqual(text.count(" RS "), 50)
+        self.assertNotIn("₹", text)
 
     def test_separate_page_placement(self):
         # 2: page mode -> annex heading starts a later page than the total
         pgs = self.texts("reference_bill_page")
-        total_page = next(i for i, t in enumerate(pgs) if "TOTAL AMOUNT" in t)
+        total_page = next(i for i, t in enumerate(pgs) if "TOTAL 1,93,361.58" in t)
         pharm_page = next(i for i, t in enumerate(pgs) if "PHARMACY ITEM 01" in t)
         self.assertGreater(pharm_page, total_page)
         self.assertIn("PHARMACY BREAKUP", pgs[pharm_page])
         # subsequent annex pages repeat the table header
         if len(pgs) > pharm_page + 1:
-            self.assertIn("Particulars", pgs[pharm_page + 1])
-            self.assertIn("Rate (₹)", pgs[pharm_page + 1])
+            self.assertIn("PARTICULAR", pgs[pharm_page + 1])
+            self.assertIn("RATE", pgs[pharm_page + 1])
 
     def test_inline_placement_after_drgu100_row(self):
         # 2/3: inline -> breakup heading between DRGU100 row and TOTAL
         text = self.joined("reference_bill_inline")
         self.assertLess(text.index("DRGU100"), text.index("PHARMACY BREAKUP"))
-        self.assertLess(text.index("PHARMACY BREAKUP"), text.index("TOTAL AMOUNT"))
+        self.assertLess(text.index("PHARMACY BREAKUP"), text.index("1,93,361.58"))
         self.assertIn("1,93,361.58", text)
         self.assertEqual(text.count("PHARMACY ITEM"), 53)
 
     def test_after_placement_small_bill(self):
-        # 2: after mode -> breakup heading after the total on the same page (small bill)
+        # 2: after mode -> breakup heading after the total (small bill); with
+        # the golden top margin the annexure starts on the next page.
         pgs = self.texts("synthetic_small_after")
-        self.assertEqual(len(pgs), 1)
+        self.assertEqual(len(pgs), 2)
         text = pgs[0]
-        self.assertLess(text.index("TOTAL AMOUNT"), text.index("SMALL PHARM A"))
-        self.assertIn("₹1,360.00", text)
+        self.assertLess(text.index("TOTAL"), text.index("SMALL PHARM A"))
+        self.assertIn("1,360.00", text)
         self.assertIn("CNSU100", text)
 
     def test_small_page_mode_and_no_double_count(self):
         text = self.joined("synthetic_small_page")
-        self.assertIn("₹1,360.00", text)
+        self.assertIn("1,360.00", text)
         self.assertIn("450.00", text)
         pgs = self.texts("synthetic_small_page")
         self.assertEqual(len(pgs), 2)
@@ -139,23 +143,23 @@ class PdfOutputTests(unittest.TestCase):
         pgs = self.texts("synthetic_railway_page")
         self.assertGreaterEqual(len(pgs), 3)
         text = "\n".join(pgs)
-        self.assertIn("₹4,35,925.00", text)
-        self.assertIn("Package Code", self.norm(pgs[0]))
+        self.assertIn("4,35,925.00", text)
+        self.assertIn("PACKAGE CODE", self.norm(pgs[0]))
         annex_pages = [t for t in pgs if "RAILWAY PHARM ITEM" in t]
         self.assertGreaterEqual(len(annex_pages), 2)
         for t in annex_pages[1:]:
-            self.assertIn("Particulars", t)  # header repeats
+            self.assertIn("PARTICULAR", t)  # header repeats
 
     def test_different_rates_stay_separate_by_default(self):
         # MEDICINE A 100x5 and 120x3 stay as two rows; MALIDENS likewise.
         text = self.norm(self.joined("synthetic_merge_page"))
-        self.assertIn("MEDICINE A 100.00 5 500.00", text)
-        self.assertIn("Medicine A 120.00 3 360.00", text)
-        self.assertIn("MALIDENS I.V. 100ML 780.80 9 7,027.20", text)
-        self.assertIn("MALIDENS I.V. 100ML 819.84 6 4,919.04", text)
+        self.assertIn("MEDICINE A 100.00 5 RS 500.00", text)
+        self.assertIn("Medicine A 120.00 3 RS 360.00", text)
+        self.assertIn("MALIDENS I.V. 100ML 780.80 9 RS 7,027.20", text)
+        self.assertIn("MALIDENS I.V. 100ML 819.84 6 RS 4,919.04", text)
         self.assertNotIn("107.50", text)
         self.assertNotIn("Different Source Rates", text)
-        self.assertIn("₹15,756.24", text)     # main total incl. custom row + pharmacy + consumables
+        self.assertIn("TOTAL 15,756.24", text)  # main total incl. custom row + pharmacy + consumables
         self.assertIn("13,306.24", text)      # pharmacy breakup total (not added twice)
         self.assertIn("OWN001", text)
         self.assertIn("Owner added procedure", text)
@@ -165,22 +169,22 @@ class PdfOutputTests(unittest.TestCase):
     def test_manual_merge_only_when_user_approved(self):
         # MEDICINE A manually merged -> weighted rate shown, MALIDENS still separate.
         text = self.norm(self.joined("synthetic_merge_manual"))
-        self.assertIn("MEDICINE A 107.50 8 860.00", text)
+        self.assertIn("MEDICINE A 107.50 8 RS 860.00", text)
         self.assertNotIn("Different Source Rates", text)
-        self.assertIn("MALIDENS I.V. 100ML 780.80 9 7,027.20", text)
-        self.assertIn("MALIDENS I.V. 100ML 819.84 6 4,919.04", text)
-        self.assertIn("₹15,756.24", text)     # merging never changes the total
+        self.assertIn("MALIDENS I.V. 100ML 780.80 9 RS 7,027.20", text)
+        self.assertIn("MALIDENS I.V. 100ML 819.84 6 RS 4,919.04", text)
+        self.assertIn("TOTAL 15,756.24", text)  # merging never changes the total
 
     def test_pharmacy_and_consumables_are_separate_sections(self):
         text = self.norm(self.joined("synthetic_merge_page"))
         self.assertIn("PHARMACY BREAKUP", text)
         self.assertIn("CONSUMABLES BREAKUP", text)
         # main bill (with DRGU100/CNSU100 summary rows) comes first
-        self.assertLess(text.index("TOTAL AMOUNT"), text.index("PHARMACY BREAKUP"))
+        self.assertLess(text.index("TOTAL 15,756.24"), text.index("PHARMACY BREAKUP"))
         self.assertLess(text.index("PHARMACY BREAKUP"), text.index("CONSUMABLES BREAKUP"))
         self.assertEqual(text.count("DRGU100"), 1)
         self.assertEqual(text.count("CNSU100"), 1)
-        self.assertIn("COTTON WOOL 100G 50.00 2 100.00", text)
+        self.assertIn("COTTON WOOL 100G 50.00 2 RS 100.00", text)
 
     def test_reference_layout_and_dynamic_footer(self):
         pgs = self.texts("reference_bill_page")
@@ -191,30 +195,46 @@ class PdfOutputTests(unittest.TestCase):
         self.assertIn("D.O.A -", first)
         self.assertIn("D.O.D -", first)
         text = self.norm("\n".join(pgs))
-        self.assertLess(text.index("D.O.D -"), text.index("Package Code"))
-        self.assertLess(text.index("DRGU100"), text.index("TOTAL AMOUNT"))
-        self.assertLess(text.index("TOTAL AMOUNT"), text.index("In Words-"))
+        self.assertLess(text.index("D.O.D -"), text.index("PACKAGE CODE"))
+        self.assertLess(text.index("DRGU100"), text.index("TOTAL 1,93,361.58"))
+        self.assertLess(text.index("TOTAL 1,93,361.58"), text.index("In Words-"))
         self.assertLess(text.index("In Words-"), text.index("Authorised Signatory"))
         self.assertIn("Apollo Sage Hospital", text)
         for i, pg in enumerate(pgs, 1):
-            self.assertIn(f"Page {i} of {len(pgs)} - BPL-ICR-33538 - BPLIP 44061", pg)
+            self.assertRegex(pg, rf"Page {i} of {len(pgs)}\s+-\s+BPL-ICR-33538\s+-\s+BPLIP 44061")
+
+    def test_layout_visual_golden_structure(self):
+        # Long multi-page main bill in the golden template: repeated headers,
+        # RS column on every row, dynamic footer, separate MALIDENS rows.
+        pgs = self.texts("layout_visual")
+        self.assertGreaterEqual(len(pgs), 8)
+        text = self.norm("\n".join(pgs))
+        self.assertIn("PACKAGE CODE PARTICULAR RATE QTY TOTAL AMT", text)
+        self.assertGreaterEqual(text.count(" RS "), 150)
+        self.assertIn("MALIDENS I.V. 100ML 780.80 9 RS 7,027.20", text)
+        self.assertIn("MALIDENS I.V. 100ML 819.84 6 RS 4,919.04", text)
+        self.assertIn("PHARMACY BREAKUP", text)
+        self.assertIn("CONSUMABLES BREAKUP", text)
+        self.assertNotIn("₹", text)
+        for i, pg in enumerate(pgs, 1):
+            self.assertRegex(pg, rf"Page {i} of {len(pgs)}\s+-\s+BPL-ICR-33538\s+-\s+BPLIP 44061")
 
     def test_smart_merge_keeps_different_strengths_and_forms_separate(self):
         text = self.norm(self.joined("synthetic_merge_page"))
         self.assertIn("MEDICINE A 250MG TAB", text)
         self.assertIn("MEDICINE A 100MG CAPSULE", text)
         # Same-rate MEDICINE B merges cleanly; no internal warning text anywhere.
-        self.assertIn("MEDICINE B 50.00 4 200.00", text)
+        self.assertIn("MEDICINE B 50.00 4 RS 200.00", text)
         self.assertNotIn("Different Source Rates", text)
 
     def test_smart_merge_off_keeps_source_rows(self):
         text = self.norm(self.joined("synthetic_merge_page_nomerge"))
         self.assertNotIn("Different Source Rates", text)
         self.assertNotIn("107.50", text)
-        self.assertIn("MEDICINE A 100.00 5 500.00", text)
-        self.assertIn("Medicine A 120.00 3 360.00", text)
-        self.assertIn("MALIDENS I.V. 100ML 819.84 6 4,919.04", text)
-        self.assertIn("₹15,756.24", text)
+        self.assertIn("MEDICINE A 100.00 5 RS 500.00", text)
+        self.assertIn("Medicine A 120.00 3 RS 360.00", text)
+        self.assertIn("MALIDENS I.V. 100ML 819.84 6 RS 4,919.04", text)
+        self.assertIn("TOTAL 15,756.24", text)
 
     def test_filename_cases_run_in_node_harness(self):
         # 7/14: node harness asserts exact naming incl. fallbacks

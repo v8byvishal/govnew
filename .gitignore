@@ -7,3 +7,4 @@ build/
 *.spec.bak
 __pycache__/
 *.pyc
+google_drive/

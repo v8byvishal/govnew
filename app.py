@@ -27,7 +27,7 @@ from urllib.parse import urlparse, parse_qs, unquote
 from govclaim_store import DATA_DIR_NAME, Store
 from govclaim_rag import Rag
 
-VERSION = "1.0.4"
+VERSION = "1.0.5"
 WORKBOOK_NAMES = ["Cghs_Rate_GENERAL_WARD.xlsx", "CGHS_SEMI_PRIVATE_WARD.xlsx",
                   "CGHS_PRIVATE_WARD.xlsx"]
 MAX_BODY = 64 * 1024 * 1024  # 64 MB hard cap for uploads
@@ -370,7 +370,7 @@ def selftest(data_dir):
         check("bundled PDF.js worker", status == 200 and len(worker) > 100000)
         status, billpdf = call("GET", "/billpdf.js")
         check("direct-PDF generator bundled (Save As, no print dialog)",
-              status == 200 and b"showSaveFilePicker" in billpdf and b"TOTAL AMOUNT" in billpdf)
+              status == 200 and b"showSaveFilePicker" in billpdf and b"PACKAGE CODE" in billpdf and b"PHARMACY BREAKUP" in billpdf)
         for asset in ("/pdfgen/jspdf.umd.min.js", "/pdfgen/jspdf.plugin.autotable.min.js",
                       "/fonts/DejaVuSans.ttf", "/fonts/DejaVuSans-Bold.ttf"):
             status, data = call("GET", asset)

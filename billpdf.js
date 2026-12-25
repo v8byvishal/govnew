@@ -112,7 +112,8 @@
     var pageW = doc.internal.pageSize.getWidth(), pageH = doc.internal.pageSize.getHeight();
     var M = { top: +st.top || 12, right: +st.right || 12, bottom: +st.bottom || 12, left: +st.left || 12 };
     var fontName = 'helvetica';
-    if (input.fonts && input.fonts.regular) {
+    var needsUnicode = /[^\x00-\xFF]/.test(JSON.stringify(data || {}));
+    if (needsUnicode && input.fonts && input.fonts.regular) {
       try {
         doc.addFileToVFS('GovClaimSans.ttf', input.fonts.regular);
         doc.addFont('GovClaimSans.ttf', 'GovClaimSans', 'normal');
@@ -152,7 +153,7 @@
         if (String(sourceItems[si].code || '').toUpperCase() === String(r.code || '').toUpperCase()) { src = sourceItems[si].name; break; }
       }
       var desc = sn ? sn.description : x ? x[0] : cu ? cu.description : (src || 'Code rate list me nahi');
-      return [r.code, desc, money(rate), qtyFmt(r.qty * r.f), money(amt)];
+      return [r.code, desc, money(rate), qtyFmt(r.qty * r.f), 'RS', money(amt)];
     });
     var annexGroups = {}, groupOrder = [];
     allItems.filter(input.isAn).forEach(function (i) {
@@ -164,82 +165,100 @@
       var a = allItems.filter(cfg[2]).reduce(function (n, i) { return n + i.amt; }, 0);
       if (a && !(d.off || {})[cfg[0]]) {
         total += a;
-        body.push([cfg[0], cfg[1], money(a), '1', money(a)]);
+        body.push([cfg[0], cfg[1], money(a), '1', 'RS', money(a)]);
       }
     });
     var otherItems = (d.items || []).filter(function (i) { return !i.code && !input.isAn(i) && i.dept !== 'Room Rent'; });
 
-    /* --- layout: hospital Final-Bill reference structure ---
-     * Centered heading, patient-info block, horizontal divider, main bill
-     * directly underneath, divider after the main bill, total + amount in
-     * words, credit/signatory, then separate PHARMACY and CONSUMABLES
-     * breakup annexures. No internal labels or metadata are printed. */
-    var y = M.top;
-    var endY = function () { return pageH - M.bottom; };
-    function divider(yy) {
-      if (yy > endY() - 10) { doc.addPage(); yy = M.top; }
-      doc.setDrawColor(0, 0, 0); doc.setLineWidth(0.5);
-      doc.line(M.left, yy, pageW - M.right, yy);
-      return yy + 4;
+    /* --- layout: exact reproduction of the hospital Final-Bill golden
+     * reference (measured from BPLIP44061_MR._SANTOSH_KUMAR_SHARMA_33538_
+     * 05-12-2026.pdf, A4 portrait, all values in mm):
+     * content x 12..199, top edge 44.2, table bottom limit 228,
+     * title 13.5pt bold + centred rule, patient block 8.4/9.0pt,
+     * thick divider, 6-column table (Package Code | Particular | Rate |
+     * Qty | RS | Total Amt), thick divider + bordered TOTAL box,
+     * italic amount-in-words, credit/signatory, footer at y=268. --- */
+    var sx = pageW / 210, sy = pageH / 297;
+    var L = 12 * sx, Rr = 199 * sx, TOP = 44.2 * sy, BOTLIM = 228 * sy;
+    var y = TOP;
+    var endY = function () { return BOTLIM; };
+    function hline(yy, thick, x0, x1) {
+      doc.setDrawColor(0, 0, 0); doc.setLineWidth(thick);
+      doc.line(x0 == null ? L : x0, yy, x1 == null ? Rr : x1, yy);
     }
-    doc.setFont(fontName, 'bold'); doc.setFontSize(16 * sf); doc.setTextColor(0, 0, 0);
-    doc.text('Final - Bill', pageW / 2, y + 5, { align: 'center' });
-    y += 12;
-    doc.setFont(fontName, 'normal'); doc.setFontSize(9.5 * sf);
-    var midX = pageW / 2 + 4;
-    var metaL = [['BILL NO-', p.bill], ['Patient Name:-', p.name], ['D.O.A -', p.doa]];
-    var metaR = [['DATE:-', p.date], ['AGE/SEX :-', p.age],
-                 ['D.O.D -', p.dod]];
-    metaL.forEach(function (kv, i) { doc.text(kv[0] + ' ' + (kv[1] || ''), M.left, y + i * 5.2); });
-    metaR.forEach(function (kv, i) { doc.text(kv[0] + ' ' + (kv[1] || ''), midX, y + i * 5.2); });
-    y += metaL.length * 5.2 + 2;
-    y = divider(y);
+    doc.setFont(fontName, 'bold'); doc.setFontSize(13.5 * sf); doc.setTextColor(0, 0, 0);
+    doc.text('Final - Bill', pageW / 2, y + 4.4 * sy, { align: 'center' });
+    hline(y + 7.5 * sy, 0.22 * sx, pageW / 2 - 16.65 * sx, pageW / 2 + 16.65 * sx);
+    var metaL = [['BILL NO- ', p.bill], ['Patient Name:- ', p.name], ['D.O.A - ', p.doa]];
+    var metaR = [['DATE:- ', p.date], ['AGE/SEX :- ', p.age], ['D.O.D - ', p.dod]];
+    metaL.forEach(function (kv, i) {
+      var by = y + 11.8 * sy + i * 5.1 * sy;
+      doc.setFont(fontName, 'normal'); doc.setFontSize(8.4 * sf);
+      doc.text(kv[0], L, by);
+      doc.setFont(fontName, 'bold'); doc.setFontSize(9 * sf);
+      doc.text(String(kv[1] || ''), L + 21.9 * sx, by);
+      doc.setFont(fontName, 'normal'); doc.setFontSize(8.4 * sf);
+      doc.text(metaR[i][0], L + 96.7 * sx, by);
+      doc.setFont(fontName, 'bold'); doc.setFontSize(9 * sf);
+      doc.text(String(metaR[i][1] || ''), L + 114.5 * sx, by);
+    });
+    y += 30 * sy;
+    hline(y, 0.39 * sx);
+    y += 4.8 * sy;
 
     var tableStyles = {
       styles: {
-        font: fontName, fontSize: 9.5 * sf, cellPadding: { top: 1.5, bottom: 1.5, left: 1.8, right: 1.8 },
-        lineWidth: 0.12, lineColor: [130, 130, 130], textColor: [0, 0, 0]
+        font: fontName, fontSize: 8.6 * sf,
+        cellPadding: { top: 1.96, bottom: 1.96, left: 1.8, right: 1.8 },
+        lineWidth: 0.21, lineColor: [0, 0, 0], textColor: [0, 0, 0]
       },
-      headStyles: { fillColor: [232, 232, 232], textColor: [0, 0, 0], font: fontName, fontStyle: 'bold', fontSize: 9.5 * sf },
+      headStyles: {
+        fillColor: [255, 255, 255], textColor: [0, 0, 0], font: fontName, fontStyle: 'bold',
+        fontSize: 7.4 * sf, cellPadding: { top: 1.82, bottom: 1.82, left: 1.8, right: 1.8 }
+      },
       rowPageBreak: 'avoid'
     };
+    var tblMargin = { top: TOP, right: pageW - Rr, bottom: pageH - BOTLIM, left: L };
     function mainTable(rowsArr, startY, head) {
       doc.autoTable(Object.assign({}, tableStyles, {
-        margin: { top: M.top, right: M.right, bottom: M.bottom, left: M.left },
+        margin: tblMargin,
         startY: startY,
-        head: head ? [['Package Code', 'Particulars', 'Rate (₹)', 'Qty', 'Total Amount (₹)']] : [],
+        head: head ? [['PACKAGE CODE', 'PARTICULAR', 'RATE', 'QTY', '', 'TOTAL AMT']] : [],
         body: rowsArr,
         columnStyles: {
-          0: { cellWidth: 24, fontStyle: 'bold' },
-          1: { cellWidth: 'auto' },
-          2: { halign: 'right', cellWidth: 27 },
-          3: { halign: 'right', cellWidth: 13 },
-          4: { halign: 'right', cellWidth: 31 }
+          0: { cellWidth: 25.25 * sx, fontStyle: 'bold' },
+          1: { cellWidth: 85.08 * sx },
+          2: { cellWidth: 25.25 * sx, halign: 'right' },
+          3: { cellWidth: 14.02 * sx, halign: 'right' },
+          4: { cellWidth: 8.42 * sx },
+          5: { cellWidth: 28.98 * sx, halign: 'right', fontStyle: 'bold' }
         }
       }));
       return doc.lastAutoTable.finalY;
     }
     function annexTable(titleText, list, startY, headingAbove, isPharmacySection) {
-      if (headingAbove && startY > endY() - 24) { doc.addPage(); startY = M.top; }
       var hy = startY;
-      doc.setFont(fontName, 'bold'); doc.setFontSize(11.5 * sf); doc.setTextColor(0, 0, 0);
-      doc.text(titleText, M.left, hy + 4);
-      doc.setTextColor(0, 0, 0);
+      if (headingAbove) {
+        if (hy > endY() - 24 * sy) { doc.addPage(); hy = TOP; }
+        doc.setFont(fontName, 'bold'); doc.setFontSize(11 * sf); doc.setTextColor(0, 0, 0);
+        doc.text(titleText, L, hy + 4.2 * sy);
+        hy += 6 * sy;
+      }
       var merged = groupedMerge(list, merge, !!isPharmacySection, manualMerges);
-      var rowsA = merged.map(function (i) { return [i.name, money(i.rate), qtyFmt(i.qty), money(i.amt)]; });
-      rowsA.push(['', '', 'Total', money(list.reduce(function (n, i) { return n + cents(i.amt); }, 0) / 100)]);
+      var rowsA = merged.map(function (i) { return [i.name, money(i.rate), qtyFmt(i.qty), 'RS', money(i.amt)]; });
+      rowsA.push([{ content: 'Total', styles: { halign: 'right', fontStyle: 'bold' } }, '', '', '', money(list.reduce(function (n, i) { return n + cents(i.amt); }, 0) / 100)]);
       doc.autoTable(Object.assign({}, tableStyles, {
-        margin: { top: M.top, right: M.right, bottom: M.bottom, left: M.left },
-        startY: hy + 6,
-        head: [['Particulars', 'Rate (₹)', 'Qty', 'Amount (₹)']],
+        margin: tblMargin,
+        startY: hy,
+        head: [['PARTICULAR', 'RATE', 'QTY', '', 'TOTAL AMT']],
         body: rowsA,
         columnStyles: {
-          0: { cellWidth: 'auto' },
-          1: { halign: 'right', cellWidth: 27 },
-          2: { halign: 'right', cellWidth: 13 },
-          3: { halign: 'right', cellWidth: 31 }
-        },
-        footStyles: { fontStyle: 'bold' }
+          0: { cellWidth: 110.33 * sx },
+          1: { cellWidth: 25.25 * sx, halign: 'right' },
+          2: { cellWidth: 14.02 * sx, halign: 'right' },
+          3: { cellWidth: 8.42 * sx },
+          4: { cellWidth: 28.98 * sx, halign: 'right', fontStyle: 'bold' }
+        }
       }));
       return doc.lastAutoTable.finalY;
     }
@@ -251,33 +270,46 @@
 
     if (inlinePharm) {
       y = mainTable(body.slice(0, drguIdx + 1), y, true);
-      y = annexTable('PHARMACY BREAKUP', pharmItems, y + 4, true, true) + 3;
+      y = annexTable('PHARMACY BREAKUP', pharmItems, y + 3, true, true) + 3;
       if (body.length > drguIdx + 1) y = mainTable(body.slice(drguIdx + 1), y + 2, false);
     } else {
       y = mainTable(body, y, true);
     }
 
-    y = divider(y + 2);
-    doc.setFont(fontName, 'bold'); doc.setFontSize(12 * sf); doc.setTextColor(0, 0, 0);
-    doc.text('TOTAL AMOUNT: ₹' + money(total), pageW - M.right, y + 5, { align: 'right' });
-    y += 10;
-    doc.setFont(fontName, 'normal'); doc.setFontSize(9.5 * sf);
-    doc.text('In Words- ' + input.wordsFn(total), M.left, y + 4);
-    y += 12;
-    if (y > endY() - 22) { doc.addPage(); y = M.top; }
-    doc.setFontSize(9.5 * sf);
-    doc.text('Credit : C/O NHA, Dated:- ' + (p.date || ''), M.left, y + 4);
-    var signX = pageW - M.right;
-    doc.text('For: Apollo Sage Hospital', signX, y + 4, { align: 'right' });
-    doc.setLineWidth(0.3); doc.setDrawColor(0, 0, 0);
-    doc.line(signX - 42, y + 13, signX, y + 13);
-    doc.text('Authorised Signatory', signX, y + 18, { align: 'right' });
-    y += 22;
+    /* final main-bill page: thick divider, bordered TOTAL box, words,
+     * credit/hospital, signature line (golden geometry) */
+    if (y + 30 * sy > BOTLIM + 24 * sy) { doc.addPage(); y = TOP; }
+    var divY = y + 3.2 * sy;
+    hline(divY + 0.2 * sy, 0.39 * sx);
+    var boxL = L + 98.81 * sx, boxTop = divY + 0.39 * sy, boxBot = boxTop + 8.47 * sy;
+    doc.setDrawColor(0, 0, 0); doc.setLineWidth(0.21 * sx);
+    doc.line(boxL, boxTop, boxL, boxBot);
+    doc.line(Rr, boxTop, Rr, boxBot);
+    hline(boxBot, 0.21 * sx, boxL, Rr);
+    hline(boxBot + 0.85 * sy, 0.21 * sx, boxL, Rr);
+    doc.setFont(fontName, 'bold'); doc.setFontSize(11 * sf); doc.setTextColor(0, 0, 0);
+    doc.text('TOTAL', boxL + 2.1 * sx, boxTop + 6.2 * sy);
+    doc.setFontSize(12 * sf);
+    doc.text(money(total), Rr - 2.1 * sx, boxTop + 6.2 * sy, { align: 'right' });
+    y = boxBot + 1.06 * sy;
+    doc.setFont(fontName, 'italic'); doc.setFontSize(8.6 * sf);
+    doc.text('In Words- ' + input.wordsFn(total), L, y + 4.4 * sy);
+    y += 16.3 * sy;
+    if (y > pageH - 30 * sy) { doc.addPage(); y = TOP + 6 * sy; }
+    doc.setFont(fontName, 'normal'); doc.setFontSize(8.6 * sf);
+    doc.text('Credit : C/O NHA, Dated:- ' + (p.date || ''), L, y);
+    doc.setFont(fontName, 'bold'); doc.setFontSize(9.4 * sf);
+    doc.text('For: Apollo Sage Hospital', Rr, y, { align: 'right' });
+    y += 11 * sy;
+    hline(y, 0.21 * sx, Rr - 60 * sx, Rr);
+    doc.setFont(fontName, 'normal'); doc.setFontSize(8 * sf);
+    doc.text('Authorised Signatory', Rr, y + 3.3 * sy, { align: 'right' });
+    y += 6 * sy;
 
     var hasRestAnnex = consItems.length || otherDepts.length || otherItems.length || (!inlinePharm && pharmItems.length);
     if (hasRestAnnex) {
-      if (breakupPos === 'page' && !inlinePharm) { doc.addPage(); y = M.top; }
-      if (!inlinePharm && pharmItems.length) y = annexTable('PHARMACY BREAKUP', pharmItems, y + 4, true, true) + 4;
+      if (breakupPos === 'page' && !inlinePharm) { doc.addPage(); y = TOP; }
+      if (!inlinePharm && pharmItems.length) y = annexTable('PHARMACY BREAKUP', pharmItems, y + 3, true, true) + 4;
       if (consItems.length) y = annexTable('CONSUMABLES BREAKUP', consItems, y + 6, true, false) + 4;
       otherDepts.forEach(function (dept) {
         y = annexTable(String(dept).toUpperCase(), annexGroups[dept], y + 6, true, false) + 4;
@@ -286,7 +318,7 @@
     }
 
     var pages = doc.getNumberOfPages();
-    var footerY = pageH - Math.max(6, M.bottom * 0.55);
+    var footerBase = 268 * sy;
     var ipRaw = String(p.ip || '');
     var ipRef = ipRaw.replace(/^([A-Za-z]+)(\d)/, '$1 $2');
     var billRaw = String(p.billRef || p.creditNo || p.bill || '');
@@ -295,11 +327,11 @@
       var ipPre = (ipRaw.match(/^[A-Za-z]+/) || [''])[0].replace(/IP$/i, '');
       if (ipPre) billRef = ipPre + '-ICR-' + billRaw;
     }
-    doc.setFont(fontName, 'normal'); doc.setFontSize(8 * sf); doc.setTextColor(70, 70, 70);
+    doc.setFont(fontName, 'normal'); doc.setFontSize(6.6 * sf); doc.setTextColor(0, 0, 0);
     for (var i = 1; i <= pages; i++) {
       doc.setPage(i);
-      var footerText = ['Page ' + i + ' of ' + pages, billRef, ipRef].filter(Boolean).join(' - ');
-      doc.text(footerText, M.left, footerY);
+      var footerText = ['Page ' + i + ' of ' + pages, billRef, ipRef].filter(Boolean).join('   -   ');
+      doc.text(footerText, Rr, footerBase, { align: 'right' });
     }
     doc.setTextColor(0, 0, 0);
     return doc;
