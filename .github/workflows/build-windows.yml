@@ -97,8 +97,9 @@ jobs:
         continue-on-error: true
         shell: pwsh
         run: |
-          $edge = @("$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe", "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
-          if (-not $edge) { Write-Host "Edge not found; skipping screenshots"; exit 0 }
+          $edge = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe", "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $edge) { Write-Host "No Chrome/Edge found; skipping screenshots"; exit 0 }
+          Write-Host "Screenshot browser: $edge"
           New-Item -ItemType Directory -Force -Path screenshots | Out-Null
           Start-Sleep -Seconds 5  # let the smoke-launched EXE tree fully release the database
           $exe = (Resolve-Path ".\dist\GovClaim Studio.exe").Path
