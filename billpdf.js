@@ -56,6 +56,17 @@
   }
 
   function cents(v) { return Math.round((+v || 0) * 100); }
+  /* Railway Pharmacy 10% discount (1.2.0). Decimal-safe integer-cent
+   * arithmetic: gross = sum of source item cents; discount = 10% of
+   * gross rounded half-up to the nearest cent; net = gross - discount.
+   * Derived from source items on every render, so saving/reopening a
+   * bill can never apply the discount twice. Railway scheme only --
+   * CGHS amounts are never touched by this helper. */
+  function railwayPharmCents(list) {
+    var grossC = (list || []).reduce(function (n, i) { return n + cents(i.amt); }, 0);
+    var discC = Math.floor(grossC / 10 + 0.5);
+    return { grossC: grossC, discC: discC, netC: grossC - discC };
+  }
   function qtyUnits(v) { return Math.round((+v || 0) * 1e6); }
   function sourceRateCents(i) {
     var q = qtyUnits(i.qty);
@@ -183,7 +194,7 @@
       for (var si = 0; si < sourceItems.length; si++) {
         if (String(sourceItems[si].code || '').toUpperCase() === String(r.code || '').toUpperCase()) { src = sourceItems[si].name; break; }
       }
-      var desc = sn ? sn.description : x ? x[0] : cu ? cu.description : (src || 'Code not in rate list');
+      var desc = r.descOverride ? r.descOverride : sn ? sn.description : x ? x[0] : cu ? cu.description : (src || 'Code not in rate list');
       return [r.code, desc, money(rate), qtyFmt(r.qty * r.f), 'RS', money(amt)];
     });
     var annexGroups = {}, groupOrder = [];
@@ -194,6 +205,11 @@
     [['DRGU100', 'IP Pharmacy / Drug Bill (breakup attached)', input.isPh],
      ['CNSU100', 'IP Consumables (breakup attached)', input.isCn]].forEach(function (cfg) {
       var a = allItems.filter(cfg[2]).reduce(function (n, i) { return n + i.amt; }, 0);
+      if (scheme === 'Railway' && cfg[0] === 'DRGU100' && a) {
+        // DRGU100 carries the pharmacy NET after the Railway-only 10%
+        // discount; item-level source rates in the annexure stay intact.
+        a = railwayPharmCents(allItems.filter(cfg[2])).netC / 100;
+      }
       if (a && !(d.off || {})[cfg[0]]) {
         total += a;
         body.push([cfg[0], cfg[1], money(a), '1', 'RS', money(a)]);
@@ -278,7 +294,14 @@
       }
       var merged = groupedMerge(list, merge, !!isPharmacySection, manualMerges);
       var rowsA = merged.map(function (i) { return [i.name, money(i.rate), qtyFmt(i.qty), 'RS', money(i.amt)]; });
-      rowsA.push([{ content: 'Total', styles: { halign: 'right', fontStyle: 'bold' } }, '', '', '', money(list.reduce(function (n, i) { return n + cents(i.amt); }, 0) / 100)]);
+      if (scheme === 'Railway' && isPharmacySection) {
+        var rp = railwayPharmCents(list);
+        rowsA.push([{ content: 'Pharmacy Gross Total', styles: { halign: 'right', fontStyle: 'bold' } }, '', '', '', money(rp.grossC / 100)]);
+        rowsA.push([{ content: 'Less: Railway Pharmacy Discount (10%)', styles: { halign: 'right' } }, '', '', '', '-' + money(rp.discC / 100)]);
+        rowsA.push([{ content: 'Net Payable (amount in DRGU100)', styles: { halign: 'right', fontStyle: 'bold' } }, '', '', '', money(rp.netC / 100)]);
+      } else {
+        rowsA.push([{ content: 'Total', styles: { halign: 'right', fontStyle: 'bold' } }, '', '', '', money(list.reduce(function (n, i) { return n + cents(i.amt); }, 0) / 100)]);
+      }
       doc.autoTable(Object.assign({}, tableStyles, {
         margin: tblMargin,
         startY: hy,
@@ -403,5 +426,5 @@
     return { regular: await b64('/fonts/DejaVuSans.ttf'), bold: await b64('/fonts/DejaVuSans-Bold.ttf') };
   }
 
-  return { createPdf: createPdf, layoutFor: layoutFor, suggestFilename: suggestFilename, savePdf: savePdf, loadFonts: loadFonts, _money: money, _groupedMerge: groupedMerge, _cents: cents };
+  return { createPdf: createPdf, layoutFor: layoutFor, _railwayPharmCents: railwayPharmCents, suggestFilename: suggestFilename, savePdf: savePdf, loadFonts: loadFonts, _money: money, _groupedMerge: groupedMerge, _cents: cents };
 });

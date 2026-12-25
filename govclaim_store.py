@@ -220,6 +220,13 @@ class Store:
                               ("deleted_reason", "TEXT")):
                 if col not in cols:
                     c.execute(f"ALTER TABLE claims ADD COLUMN {col} {decl}")
+            # Approved-mapping metadata (1.2.0): original description, an
+            # explicitly-labelled manual rate override, source and approval.
+            mcols = {r[1] for r in c.execute("PRAGMA table_info(mappings)")}
+            for col, decl in (("description", "TEXT"), ("manual_rate", "REAL"),
+                              ("source", "TEXT"), ("approved_by", "TEXT")):
+                if col not in mcols:
+                    c.execute(f"ALTER TABLE mappings ADD COLUMN {col} {decl}")
             # The owner identity is fixed in code; enforce it in storage too.
             c.execute("""INSERT OR IGNORE INTO admin_security(id, owner_name)
                          VALUES(1, ?)""", (OWNER_NAME,))
@@ -613,26 +620,52 @@ class Store:
 
     # -- approved mappings (user-explicit only) ----------------------------
     @staticmethod
-    def _mapping(con, display, code, kind):
+    def _mapping(con, display, code, kind, meta=None):
+        meta = meta or {}
         normalized = " ".join(str(display).upper().split())
         con.execute(
-            """INSERT INTO mappings(normalized, display, code, kind, at, uses)
-               VALUES(?,?,?,?,?,1) ON CONFLICT(normalized, code, kind)
-               DO UPDATE SET uses=uses+1, at=excluded.at""",
-            (normalized, str(display), code, kind, _now()))
+            """INSERT INTO mappings(normalized, display, code, kind, at, uses,
+                                    description, manual_rate, source, approved_by)
+               VALUES(?,?,?,?,?,1,?,?,?,?) ON CONFLICT(normalized, code, kind)
+               DO UPDATE SET uses=uses+1, at=excluded.at,
+                             description=excluded.description,
+                             manual_rate=excluded.manual_rate,
+                             source=excluded.source,
+                             approved_by=excluded.approved_by""",
+            (normalized, str(display), code, kind, _now(),
+             meta.get("description") or None,
+             meta.get("manualRate") if meta.get("manualRate") is not None else None,
+             meta.get("source") or None,
+             meta.get("approvedBy") or OWNER_NAME))
 
-    def remember_mapping(self, display, code):
+    def remember_mapping(self, display, code, meta=None):
+        """Remember a user-approved name->code mapping.
+
+        A manual rate is stored as a clearly separate override
+        (manual_rate); it never replaces or masquerades as an official
+        workbook rate anywhere in search results or billing.
+        """
         code = str(code).upper().strip()
         if not display or not code:
             raise ValueError("name and code are required")
+        meta = dict(meta or {})
+        if meta.get("manualRate") is not None:
+            meta["manualRate"] = float(meta["manualRate"])
         with self.connect() as c:
-            self._mapping(c, display, code, "user-approved")
-        self.audit("mapping-remembered", code, {"name": str(display)[:80]})
+            self._mapping(c, display, code, "user-approved", meta)
+        self.audit("mapping-remembered", code,
+                   {"name": str(display)[:80], "code": code,
+                    "description": (meta.get("description") or "")[:160],
+                    "manualRate": meta.get("manualRate"),
+                    "source": meta.get("source") or "",
+                    "approvedBy": meta.get("approvedBy") or OWNER_NAME})
 
     def list_mappings(self):
         with self.connect() as c:
             return [dict(r) for r in c.execute(
-                "SELECT normalized, display, code, kind, at, uses FROM mappings ORDER BY uses DESC")]
+                """SELECT normalized, display, code, kind, at, uses,
+                          description, manual_rate, source, approved_by
+                   FROM mappings ORDER BY uses DESC""")]
 
     # -- official catalogue status & owner custom codes -------------------
     def official_catalogue(self):

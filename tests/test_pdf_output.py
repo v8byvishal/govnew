@@ -159,6 +159,52 @@ class PdfOutputTests(unittest.TestCase):
         self.assertGreater(cx[0], gx[0] + 20)   # ~13mm further right
         self.assertGreater(cy[1], gy[1] + 40)   # title higher on the page
 
+    def _row_amount(self, name, code, page_index=0):
+        """Amount fragment on the same visual row as `code` (fragments)."""
+        frags = []
+        def visitor(text, cm, tm, font_dict, font_size):
+            if text.strip():
+                frags.append((text.strip(), tm[4] * cm[0] + tm[5] * cm[2] + cm[4],
+                              tm[4] * cm[1] + tm[5] * cm[3] + cm[5]))
+        PdfReader(str(self.out / f"{name}.pdf")).pages[page_index].extract_text(
+            visitor_text=visitor)
+        code_frag = next((f for f in frags if code in f[0]), None)
+        self.assertIsNotNone(code_frag, f"{code} not found in {name}")
+        same_row = [f[0] for f in frags
+                    if abs(f[2] - code_frag[2]) < 4 and f[1] > code_frag[1] + 30]
+        return same_row
+
+    def test_railway_pharmacy_discount_net_in_drgu100(self):
+        # 1.2.0: Railway DRGU100 carries pharmacy NET after exactly 10%.
+        row = self._row_amount("railway_pharm_page", "DRGU100")
+        self.assertIn("9,000.00", row)
+        joined = self.joined("railway_pharm_page")
+        self.assertIn("Pharmacy Gross Total", joined)
+        self.assertIn("Less: Railway Pharmacy Discount (10%)", joined)
+        self.assertIn("Net Payable (amount in DRGU100)", joined)
+        self.assertIn("-1,000.00", joined.replace("−", "-").replace("−", "-"))
+        # original source item rates preserved in the annexure
+        self.assertIn("MED A", joined)
+        self.assertIn("5,000.00", joined)
+
+    def test_railway_consumables_undiscounted(self):
+        row = self._row_amount("railway_pharm_page", "CNSU100")
+        self.assertIn("2,500.00", row)
+
+    def test_railway_reopen_no_double_discount(self):
+        # Saved/reopened bill data (JSON round-trip) regenerates identically.
+        row = self._row_amount("railway_pharm_reopened", "DRGU100")
+        self.assertIn("9,000.00", row)
+        self.assertNotIn("8,100.00", self.joined("railway_pharm_reopened"))
+
+    def test_cghs_no_pharmacy_discount(self):
+        # Identical inputs under CGHS: gross amount, no discount anywhere.
+        row = self._row_amount("cghs_pharm_page", "DRGU100")
+        self.assertIn("10,000.00", row)
+        joined = self.joined("cghs_pharm_page")
+        self.assertNotIn("Railway Pharmacy Discount", joined)
+        self.assertNotIn("Pharmacy Gross Total", joined)
+
     def test_small_page_mode_and_no_double_count(self):
         text = self.joined("synthetic_small_page")
         self.assertIn("1,360.00", text)
@@ -172,7 +218,7 @@ class PdfOutputTests(unittest.TestCase):
         pgs = self.texts("synthetic_railway_page")
         self.assertGreaterEqual(len(pgs), 3)
         text = "\n".join(pgs)
-        self.assertIn("4,35,925.00", text)
+        self.assertIn("4,35,125.00", text)  # 1.2.0: Railway pharmacy 10% discount applied (gross 8,000 -> DRGU100 7,200)
         self.assertIn("PACKAGE CODE", self.norm(pgs[0]))
         annex_pages = [t for t in pgs if "RAILWAY PHARM ITEM" in t]
         self.assertGreaterEqual(len(annex_pages), 2)

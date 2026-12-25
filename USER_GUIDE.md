@@ -53,7 +53,16 @@ folder together. The exact data-folder path is shown in the app under
    - *Railway:* with **Auto 100/50/25%** on, procedure rows are ordered
      by CGHS rate — highest at 100%, next at 50%, the rest at 25%
      (quantity-based, exactly as before). Fix a row's % manually to
-     override that row.
+     override that row. Pharmacy and Consumables from the uploaded bill
+     are processed together (see the **Pharmacy & Consumables** section
+     with category badges and filter). A **10% discount applies to
+     Railway Pharmacy only**: DRGU100 carries the net amount, the
+     annexure shows Gross / Discount (10%) / Net, and CNSU100 plus every
+     CGHS amount stay unchanged. Source item rates are never altered.
+     Oxygen lines map to **CC002** hours (Full Day = 24, Half Day = 12,
+     explicit hours unchanged); ventilator lines map to **CC003** at
+     quantity 1 per event. Combined codes such as
+     `CGHS-LB068+LB075+LB126-2025` are extracted as separate codes.
    - *CGHS:* paste portal text in the CGHS panel to load codes, or add
      codes manually with **Code + Qty**.
 5. Check the flagged lines: red hospital-rate differences, edited rows
@@ -127,10 +136,16 @@ official workbooks are never modified.
 (with brand/strength), or a question about the app. Results show:
 
 - **Catalogue matches** — code, description and ward rates copied
-  verbatim from the workbooks (with workbook + row evidence). Click
-  *Bill me jodein* only after verifying. US001–US004 are flagged
+  verbatim from the workbooks (with workbook + row evidence), each
+  labelled *Official Workbook Match*. Code, description, selected
+  ward rate and quantity are editable; nothing is added until you
+  press **Add to Bill**. An edited rate is recorded as a manual
+  override on the row (with the original suggestion preserved), never
+  as an official rate. US001–US004 are flagged
   **Unlisted** (no CGHS rate exists — never invent one).
-- **Your approved mappings** — decisions you explicitly remembered.
+- **Your approved mappings** — decisions you explicitly remembered via
+  *Remember Approved Mapping for This Name*. A remembered manual rate
+  stays a labelled override and never replaces an official workbook rate.
 - **Current bill pages** — only this bill's own pages, with page numbers.
 - **Help references** — workflow and safety explanations.
 
@@ -139,15 +154,14 @@ never looks at another patient's documents. See `RAG_ARCHITECTURE.md`.
 
 To add your own approved reference documents (internal instructions,
 saved notes): copy `.md`, `.txt` or `.csv` files into
-`GovClaim Studio_Data/RAG/Sources/` and click **Search index dobara
-banayein** in Data & Backup.
+`GovClaim Studio_Data/RAG/Sources/` and click **Rebuild search index** in Data & Backup.
 
 ## Backup and restore
 
 In **Data & Backup**: the data-folder path, bill/revision counts and
-sizes are shown. **Backup banayein** creates a dated ZIP in `Backups/`
+sizes are shown. **Create backup** creates a dated ZIP in `Backups/`
 (database, settings, workbooks, documents) with a SHA-256 manifest.
-**Restore karein** first verifies checksums and database integrity,
+**Restore** first verifies checksums and database integrity,
 automatically makes a pre-restore backup, and only then restores — so a
 restore can itself be undone. Full details: `BACKUP_AND_RESTORE.md`.
 
@@ -159,7 +173,7 @@ now and then. It is the complete application state.
 - *Browser didn't open:* the app log (`Logs/app.log`) shows the local
   address; paste it into the browser. The app only listens on this
   computer, never on the network.
-- *“Code rate list me nahi” / unverified code:* open **Code Review**.
+- *“Code not in rate list” / unverified code:* open **Code Review**.
   The code is not in the official billing table — verify it, add it as an
   Owner Admin custom code with explicit rates, or leave it unresolved.
   No rate is ever invented.

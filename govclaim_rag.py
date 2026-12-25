@@ -265,7 +265,7 @@ class Rag:
     def search(self, query, doc_id=None, limit=8):
         query = (query or "").strip()
         if not query:
-            return {"query": query, "hits": [], "note": "Khaali search."}
+            return {"query": query, "hits": [], "note": "Empty search. Enter a code or an item name."}
         self._ensure_catalogue_loaded()
         qtoks_raw = tokens(query)
         qtoks = expand(qtoks_raw)
@@ -341,9 +341,10 @@ class Rag:
                 hint = ("Workbook rate cell is text, not a plain rate (" + "; ".join(texts) +
                         "): verify in the workbook; do not add at an invented/converted rate.")
             else:
-                hint = "Verify description and ward rate, then use 'Bill me jodein' if correct."
+                hint = "Verify the description and ward rate, then press 'Add to Bill' if correct."
             out.append({
-                "kind": "catalogue", "score": round(deep, 3),
+                "kind": "catalogue", "status": "Official Workbook Match",
+                "score": round(deep, 3),
                 "confidence": "high" if deep >= 0.75 else "medium" if deep >= 0.45 else "low",
                 "code": code, "title": e["desc"], "rates": e["rates"],
                 "rateTexts": e.get("rateTexts", [None, None, None]),
@@ -366,15 +367,25 @@ class Rag:
             overlap = len(qset & mtoks) / max(len(qset), 1)
             score = 0.7 * overlap + 0.3 * dice(q_tri, trigrams(m["display"]))
             if score >= 0.4 or m["normalized"] in query.upper():
+                cat = self._catalogue.get(m["code"]) or {}
+                # Official rates only; a remembered manual rate stays a
+                # separate, explicitly labelled override (manualRate).
                 out.append({
-                    "kind": "mapping", "score": round(min(score, 1.0), 3),
+                    "kind": "mapping", "status": "Approved Name Mapping",
+                    "score": round(min(score, 1.0), 3),
                     "confidence": "medium", "code": m["code"],
                     "title": f"Previously approved mapping: {m['display']}",
-                    "rates": (self._catalogue.get(m["code"], {}) or {}).get("rates"),
+                    "description": m.get("description") or m["display"],
+                    "manualRate": m.get("manual_rate"),
+                    "approvedBy": m.get("approved_by"),
+                    "approvedAt": m["at"],
+                    "rates": cat.get("rates") or [None, None, None],
+                    "rateTexts": cat.get("rateTexts") or [None, None, None],
+                    "unlisted": not bool(cat),
                     "evidence": [{"source": "approved mappings (item names only, no patient data)",
                                   "snippet": f"{m['display']} -> {m['code']} ({m['kind']}, recorded {m['at'][:10]}, used {m['uses']}x)"}],
                     "requiresReview": True,
-                    "actionHint": "A mapping you previously approved. Confirm it still fits this item.",
+                    "actionHint": "A mapping you previously approved. Confirm it still fits this item; any remembered manual rate is an override, not an official rate.",
                 })
         return sorted(out, key=lambda h: -h["score"])[:limit]
 

@@ -28,7 +28,7 @@ from urllib.parse import urlparse, parse_qs, unquote
 from govclaim_store import DATA_DIR_NAME, Store
 from govclaim_rag import Rag
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 WORKBOOK_NAMES = ["Cghs_Rate_GENERAL_WARD.xlsx", "CGHS_SEMI_PRIVATE_WARD.xlsx",
                   "CGHS_PRIVATE_WARD.xlsx"]
 MAX_BODY = 64 * 1024 * 1024  # 64 MB hard cap for uploads
@@ -399,7 +399,12 @@ def make_handler(app):
                     return self.send_json(rag.suggest_for_item(
                         obj.get("name", ""), doc_id=obj.get("docId") or None))
                 if path == "/api/rag/mapping":
-                    store.remember_mapping(obj.get("name", ""), obj.get("code", ""))
+                    store.remember_mapping(
+                        obj.get("name", ""), obj.get("code", ""),
+                        {"description": obj.get("description") or "",
+                         "manualRate": obj.get("manualRate"),
+                         "source": obj.get("source") or "Smart Search",
+                         "approvedBy": "Vishal Chauhan Admin"})
                     return self.send_json({"ok": True})
                 if path == "/api/rag/index-document":
                     doc_id = obj.get("docId") or ""

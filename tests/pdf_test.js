@@ -161,6 +161,55 @@ console.log('synthetic_merge_manual.pdf written');
   console.log('synthetic_margins.pdf written');
 }
 
+// --- code extraction + CC002/CC003 recognition (1.2.0, from index.html) ---
+{
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const seg = html.split('/*CODEEXTRACT_START*/')[1].split('/*CODEEXTRACT_END*/')[0];
+  eval(seg);
+  const cases = [
+    ['CGHS-LB068+LB075+LB126-2025', ['LB068', 'LB075', 'LB126']],
+    ['CGHS-RI066+RI070-2025', ['RI066', 'RI070']],
+    ['CGHS-LB269+LB270-2025', ['LB269', 'LB270']],
+    ['STEREOTAXIC PROCEDURES- BIOPSY/ASPIRATION OF CYST - NS039 (CGHS - PACKAGE)', ['NS039']],
+    ['NS039 - STEREOTAXIC PROCEDURES', ['NS039']],
+    ['Some service without a code 12345', []],
+    ['XYZ9999 nonsense', []],
+    ['lb068 lower case', ['LB068']],
+  ];
+  for (const [inp, want] of cases) {
+    const got = extractPackageCodes(inp).map(x => x.code);
+    if (JSON.stringify(got) !== JSON.stringify(want))
+      throw new Error('extractPackageCodes(' + inp + ') = ' + got + ', want ' + want);
+  }
+  const d0 = extractPackageCodes('STEREOTAXIC PROCEDURES- BIOPSY/ASPIRATION OF CYST - NS039 (CGHS - PACKAGE)')[0];
+  if (!/BIOPSY\/ASPIRATION OF CYST/.test(d0.desc)) throw new Error('NS039 description not preserved: ' + d0.desc);
+  const cc = (txt) => ccConcept(txt);
+  if (cc('Oxygen Full Day').qty !== 24 || cc('Oxygen Full Day').code !== 'CC002') throw new Error('CC002 full day must be 24h');
+  if (cc('Oxygen Half Day').qty !== 12) throw new Error('CC002 half day must be 12h');
+  if (cc('Oxygen Full Day + Half Day').qty !== 24) throw new Error('CC002 combined must use explicit rule, not sum misread');
+  if (cc('Compressed Air / Piped Oxygen per hour 18 hours').qty !== 18) throw new Error('CC002 explicit hours must not be multiplied');
+  if (cc('Ventilator Charges - Full Day').qty !== 1 || cc('Ventilator Charges - Half Day').qty !== 1 || cc('Ventilator Per Day').qty !== 1)
+    throw new Error('CC003 must always be quantity 1');
+  if (cc('Ventilator Charges - Half Day').code !== 'CC003') throw new Error('CC003 concept misread');
+  if (cc('Room Rent') !== null) throw new Error('ccConcept false positive');
+  console.log('code extraction + CC002/CC003 checks OK');
+}
+
+// --- Railway pharmacy 10% discount (1.2.0): Railway net, CGHS untouched ---
+{
+  const rp = GovClaimPdf._railwayPharmCents;
+  const r = rp([{ amt: 5000 }, { amt: 5000 }]);
+  if (r.grossC !== 1000000 || r.discC !== 100000 || r.netC !== 900000) throw new Error('railwayPharmCents 10000 case: ' + JSON.stringify(r));
+  const rfx = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/synthetic_railway_pharm.json'), 'utf8'));
+  fs.writeFileSync(path.join(outDir, 'railway_pharm_page.pdf'), generate(rfx, 'page'));
+  // simulate save -> reopen: JSON round-trip of the bill data must give identical amounts (no double discount)
+  const reopened = JSON.parse(JSON.stringify(rfx));
+  fs.writeFileSync(path.join(outDir, 'railway_pharm_reopened.pdf'), generate(reopened, 'page'));
+  const cfx = JSON.parse(JSON.stringify(rfx)); cfx.scheme = 'CGHS';
+  fs.writeFileSync(path.join(outDir, 'cghs_pharm_page.pdf'), generate(cfx, 'page'));
+  console.log('railway discount PDFs written');
+}
+
 // --- medicine merge unit checks (1.0.4: different rates stay separate) --
 {
   const gm = GovClaimPdf._groupedMerge;
