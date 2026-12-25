@@ -1,4 +1,4 @@
-# Build & Test Report — GovClaim Studio 1.0.1 (supersedes 1.0.0 below)
+# Build & Test Report — GovClaim Studio 1.0.2 (supersedes 1.0.1 below)
 
 > v1.0.1 is a packaging/data-integrity correction only — no workflow or
 > calculation changes. Fixes: (1) the three workbooks are now inside the
@@ -11,6 +11,28 @@
 > 43 GST-text rates, preserved verbatim, never converted). The v1.0.0
 > catalogue pattern had silently dropped the 173 implant rows from search;
 > the original workbooks and the embedded billing table were never altered.
+
+## v1.0.2 — professional bill PDF / print layout (2026-12-25)
+
+Windows CI (branch `arena/c71cb9ca-govnew`): run 51748890442 success — 37 regression
+tests (incl. 15 generated-PDF tests: reference bill ₹1,93,361.58 / pharmacy
+₹1,11,802.08 / 53 merged entries, plus 2 synthetic bills, all placement modes),
+packaged-EXE self-test and smoke launch. Tag build run 51749077251 success.
+
+Measured release assets (GitHub API, verified against SHA256SUMS.txt):
+
+- `GovClaim-Studio-1.0.2-windows.zip` — 11513306 bytes, SHA-256 `231b7e6a65f1c21ccd32a67c42edeaa4c94d532ec60313c02726c1c98c1c985c`
+- `GovClaim Studio.exe` (inside ZIP) — 11255730 bytes, SHA-256 `1ab7233ca2d18addbae201c5848a5dda98235e0f27431472a260b9c8e6d59a07`
+- Download: https://github.com/v8byvishal/govnew/releases/tag/v1.0.2
+
+PDF/print changes shipped in v1.0.2: direct offline **Save PDF** (Save As dialog,
+never the Print dialog; no browser headers/footers or app branding in generated
+PDFs); user-selectable pharmacy breakup position (separate page default / after
+main bill / immediately after the DRGU100 row) respected by Save PDF and Print;
+internal processing counters and Patient Payable excluded from all printed output;
+`Package Code | Particulars | Rate (₹) | Qty | Total Amount (₹)` headings with
+right-aligned amounts; auto-filename `IP_NAME_BILL_DD-MM-YYYY.pdf`. Billing logic,
+Railway 100/50/25% factors and totals are unchanged (verified by the test suite).
 
 ## What is verified automatically
 
