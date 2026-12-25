@@ -1,5 +1,5 @@
 {
- "label": "synthetic smart medicine merge + custom snapshot row",
+ "label": "different-rate medicines kept separate + custom snapshot + consumables section",
  "scheme": "CGHS",
  "ward": 0,
  "merge": true,
@@ -91,6 +91,30 @@
     "qty": 2,
     "amt": 100,
     "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "MALIDENS I.V. 100ML",
+    "rate": 780.8,
+    "qty": 9,
+    "amt": 7027.2,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "MALIDENS I.V. 100ML",
+    "rate": 819.84,
+    "qty": 6,
+    "amt": 4919.04,
+    "code": ""
+   },
+   {
+    "dept": "Ward Consumables",
+    "name": "COTTON WOOL 100G",
+    "rate": 50,
+    "qty": 2,
+    "amt": 100,
+    "code": ""
    }
   ],
   "ex": [],
@@ -110,12 +134,14 @@
   "auto": true,
   "sum": {},
   "lines": [],
+  "manualMerges": {},
   "docId": ""
  },
  "expected": {
-  "total": 3710.0,
-  "pharmacyTotal": 1360.0,
-  "mergedPharmacy": 4,
-  "rawPharmacy": 6
+  "total": 15756.24,
+  "pharmacyTotal": 13306.24,
+  "mergedPharmacy": 7,
+  "rawPharmacy": 8,
+  "consumableTotal": 100.0
  }
 }

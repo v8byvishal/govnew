@@ -1,5 +1,11 @@
 # GovClaim Studio 1.0.3 — Smart Medicine Merging Test Report
 
+> **Superseded in 1.0.4 (owner correction):** different-rate same-name
+> medicines now stay **separate by default**; merging across rates requires
+> explicit user approval (`Merge Manually`), and no internal labels appear
+> in PDFs. See `docs/PDF_LAYOUT_CORRECTION_1.0.4.md`. The text below is the
+> historical 1.0.3 behaviour.
+
 Date: 2026-12-24. Feature: same-name pharmacy merging is allowed even when
 source unit rates differ (this supersedes the older no-merge-on-different-
 rates rule for pharmacy items only; CGHS catalogue/official rules unchanged).

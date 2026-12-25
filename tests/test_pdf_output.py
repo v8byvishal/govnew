@@ -50,7 +50,8 @@ class PdfOutputTests(unittest.TestCase):
     def test_no_internal_processing_info_in_any_pdf(self):
         for name in ["reference_bill_page", "reference_bill_after", "reference_bill_inline",
                      "reference_bill_page_nomerge", "synthetic_small_page", "synthetic_railway_page",
-                     "synthetic_merge_page", "synthetic_merge_page_nomerge"]:
+                     "synthetic_merge_page", "synthetic_merge_page_nomerge", "synthetic_merge_manual",
+                     "synthetic_merge_after", "synthetic_merge_inline"]:
             text = self.joined(name)
             self.assertNotIn("merge ke baad", text, name)
             self.assertNotIn("214 lines", text, name)
@@ -58,6 +59,11 @@ class PdfOutputTests(unittest.TestCase):
             self.assertNotIn("PP-SECRET-ITEM", text, name)
             self.assertNotIn("Patient Payable", text, name)
             self.assertNotIn("GovClaim Studio", text, name)
+            self.assertNotIn("127.0.0.1", text, name)
+            self.assertNotIn("Different Source Rates", text, name)
+            self.assertNotIn("Owner Admin Custom Code", text, name)
+            self.assertNotIn("Unverified / Missing Code", text, name)
+            self.assertNotRegex(text, r"\d{1,2}/\d{1,2}/\d{2,4},\s+\d{1,2}:\d{2}", name)
             for page in self.texts(name):
                 lines = [l for l in page.splitlines() if l.strip()]
                 if lines:
@@ -97,7 +103,7 @@ class PdfOutputTests(unittest.TestCase):
         total_page = next(i for i, t in enumerate(pgs) if "TOTAL AMOUNT" in t)
         pharm_page = next(i for i, t in enumerate(pgs) if "PHARMACY ITEM 01" in t)
         self.assertGreater(pharm_page, total_page)
-        self.assertIn("IP Pharmacy", pgs[pharm_page])
+        self.assertIn("PHARMACY BREAKUP", pgs[pharm_page])
         # subsequent annex pages repeat the table header
         if len(pgs) > pharm_page + 1:
             self.assertIn("Particulars", pgs[pharm_page + 1])
@@ -106,8 +112,8 @@ class PdfOutputTests(unittest.TestCase):
     def test_inline_placement_after_drgu100_row(self):
         # 2/3: inline -> breakup heading between DRGU100 row and TOTAL
         text = self.joined("reference_bill_inline")
-        self.assertLess(text.index("DRGU100"), text.index("IP Pharmacy"))
-        self.assertLess(text.index("IP Pharmacy"), text.index("TOTAL AMOUNT"))
+        self.assertLess(text.index("DRGU100"), text.index("PHARMACY BREAKUP"))
+        self.assertLess(text.index("PHARMACY BREAKUP"), text.index("TOTAL AMOUNT"))
         self.assertIn("1,93,361.58", text)
         self.assertEqual(text.count("PHARMACY ITEM"), 53)
 
@@ -140,25 +146,66 @@ class PdfOutputTests(unittest.TestCase):
         for t in annex_pages[1:]:
             self.assertIn("Particulars", t)  # header repeats
 
-    def test_smart_merge_different_rates_weighted_average(self):
-        # MEDICINE A: 100x5 + 120x3 -> qty 8, amount 860.00, rate 107.50, flagged.
+    def test_different_rates_stay_separate_by_default(self):
+        # MEDICINE A 100x5 and 120x3 stay as two rows; MALIDENS likewise.
         text = self.norm(self.joined("synthetic_merge_page"))
-        self.assertIn("Different Source Rates 107.50 8 860.00", text)
-        self.assertIn("MEDICINE A", text)
-        self.assertIn("₹3,710.00", text)      # main total includes custom row + pharmacy
-        self.assertIn("1,360.00", text)       # pharmacy breakup total
+        self.assertIn("MEDICINE A 100.00 5 500.00", text)
+        self.assertIn("Medicine A 120.00 3 360.00", text)
+        self.assertIn("MALIDENS I.V. 100ML 780.80 9 7,027.20", text)
+        self.assertIn("MALIDENS I.V. 100ML 819.84 6 4,919.04", text)
+        self.assertNotIn("107.50", text)
+        self.assertNotIn("Different Source Rates", text)
+        self.assertIn("₹15,756.24", text)     # main total incl. custom row + pharmacy + consumables
+        self.assertIn("13,306.24", text)      # pharmacy breakup total (not added twice)
         self.assertIn("OWN001", text)
         self.assertIn("Owner added procedure", text)
-        self.assertIn("Owner Admin Custom Code", text)
+        self.assertNotIn("Owner Admin Custom Code", text)  # no internal labels in PDF
         self.assertIn("2,000.00", text)
+
+    def test_manual_merge_only_when_user_approved(self):
+        # MEDICINE A manually merged -> weighted rate shown, MALIDENS still separate.
+        text = self.norm(self.joined("synthetic_merge_manual"))
+        self.assertIn("MEDICINE A 107.50 8 860.00", text)
+        self.assertNotIn("Different Source Rates", text)
+        self.assertIn("MALIDENS I.V. 100ML 780.80 9 7,027.20", text)
+        self.assertIn("MALIDENS I.V. 100ML 819.84 6 4,919.04", text)
+        self.assertIn("₹15,756.24", text)     # merging never changes the total
+
+    def test_pharmacy_and_consumables_are_separate_sections(self):
+        text = self.norm(self.joined("synthetic_merge_page"))
+        self.assertIn("PHARMACY BREAKUP", text)
+        self.assertIn("CONSUMABLES BREAKUP", text)
+        # main bill (with DRGU100/CNSU100 summary rows) comes first
+        self.assertLess(text.index("TOTAL AMOUNT"), text.index("PHARMACY BREAKUP"))
+        self.assertLess(text.index("PHARMACY BREAKUP"), text.index("CONSUMABLES BREAKUP"))
+        self.assertEqual(text.count("DRGU100"), 1)
+        self.assertEqual(text.count("CNSU100"), 1)
+        self.assertIn("COTTON WOOL 100G 50.00 2 100.00", text)
+
+    def test_reference_layout_and_dynamic_footer(self):
+        pgs = self.texts("reference_bill_page")
+        first = pgs[0]
+        self.assertIn("Final - Bill", first)
+        self.assertIn("BILL NO- 33538", first)
+        self.assertIn("Patient Name:- Mr Santosh Kumar Sharma", first)
+        self.assertIn("D.O.A -", first)
+        self.assertIn("D.O.D -", first)
+        text = self.norm("\n".join(pgs))
+        self.assertLess(text.index("D.O.D -"), text.index("Package Code"))
+        self.assertLess(text.index("DRGU100"), text.index("TOTAL AMOUNT"))
+        self.assertLess(text.index("TOTAL AMOUNT"), text.index("In Words-"))
+        self.assertLess(text.index("In Words-"), text.index("Authorised Signatory"))
+        self.assertIn("Apollo Sage Hospital", text)
+        for i, pg in enumerate(pgs, 1):
+            self.assertIn(f"Page {i} of {len(pgs)} - BPL-ICR-33538 - BPLIP 44061", pg)
 
     def test_smart_merge_keeps_different_strengths_and_forms_separate(self):
         text = self.norm(self.joined("synthetic_merge_page"))
         self.assertIn("MEDICINE A 250MG TAB", text)
         self.assertIn("MEDICINE A 100MG CAPSULE", text)
-        # Same-rate MEDICINE B merges without the different-rates warning.
+        # Same-rate MEDICINE B merges cleanly; no internal warning text anywhere.
         self.assertIn("MEDICINE B 50.00 4 200.00", text)
-        self.assertEqual(text.count("Different Source Rates"), 1)
+        self.assertNotIn("Different Source Rates", text)
 
     def test_smart_merge_off_keeps_source_rows(self):
         text = self.norm(self.joined("synthetic_merge_page_nomerge"))
@@ -166,13 +213,14 @@ class PdfOutputTests(unittest.TestCase):
         self.assertNotIn("107.50", text)
         self.assertIn("MEDICINE A 100.00 5 500.00", text)
         self.assertIn("Medicine A 120.00 3 360.00", text)
-        self.assertIn("₹3,710.00", text)
+        self.assertIn("MALIDENS I.V. 100ML 819.84 6 4,919.04", text)
+        self.assertIn("₹15,756.24", text)
 
     def test_filename_cases_run_in_node_harness(self):
         # 7/14: node harness asserts exact naming incl. fallbacks
-        self.assertIn("BPLIP44061_MR_SANTOSH_KUMAR_SHARMA_33538_05-12-2026.pdf", self.log)
+        self.assertIn("BPLIP44061_MR._SANTOSH_KUMAR_SHARMA_33538_05-12-2026.pdf", self.log)
         self.assertIn("filename cases OK", self.log)
-        self.assertIn("smart merge unit checks OK", self.log)
+        self.assertIn("medicine merge unit checks OK", self.log)
 
 
 class PrintPathInvariantTests(unittest.TestCase):
@@ -184,12 +232,14 @@ class PrintPathInvariantTests(unittest.TestCase):
         cls.billpdf = (ROOT / "billpdf.js").read_text(encoding="utf-8")
 
     def test_counter_is_screen_only(self):
-        self.assertIn('<span class="x">: ${n} lines', self.html)  # .x hidden in print
-        self.assertIn("@media print{header,aside,#vw,.x{display:none!important}", self.html)
+        # line counters exist only in on-screen annex headings, never in PDFs
+        # (asserted on generated PDFs in PdfOutputTests); no browser-print CSS.
+        self.assertIn('<span class="x">: ${n} lines', self.html)
+        self.assertNotIn("@media print", self.html)
 
     def test_breakup_position_setting(self):
         self.assertIn('data-st="breakPos"', self.html)
-        self.assertIn(".pbk{break-before:page}", self.html)
+        self.assertIn("pbk", self.html)
         self.assertIn("pharmInline()", self.html)
         self.assertIn("breakupPos", self.billpdf)
 
@@ -203,21 +253,28 @@ class PrintPathInvariantTests(unittest.TestCase):
         annex = self.html.split("function annexTbl")[1].split("function annexGroups")[0]
         self.assertIn("<thead>", annex)
 
-    def test_save_pdf_is_distinct_from_print(self):
+    def test_save_pdf_is_the_only_output_action(self):
         self.assertIn("${b('pdf','Save PDF')}", self.html)
         self.assertIn("if(id=='pdf')", self.html)
         self.assertIn("GovClaimPdf.createPdf", self.html)
+        self.assertIn("manualMerges:d.manualMerges||{}", self.html)
         self.assertIn("showSaveFilePicker", self.billpdf)
-        self.assertIn("if(id=='pr')return print();", self.html)
+        self.assertNotIn("Print / PDF", self.html)     # Print button removed
+        self.assertNotIn("window.print", self.html)
+        self.assertNotIn("if(id=='pr')", self.html)
         pdf_handler = self.html.split("if(id=='pdf')")[1].split("if(id=='bk')")[0]
         self.assertNotIn("print(", pdf_handler)
 
-    def test_smart_merge_ui_rules(self):
+    def test_medicine_review_ui_rules(self):
         self.assertIn("isPharm=/pharmacy/i.test(t)", self.html)
-        self.assertIn("Different Source Rates", self.html)
+        self.assertIn("data-manualmerge", self.html)
+        self.assertIn("Merge Manually", self.html)
+        self.assertIn("Keep Separate", self.html)
+        self.assertIn("kept separate by default", self.html)
         self.assertIn("Inspect source rates", self.html)
         self.assertIn("fullKey", self.html)
-        self.assertIn("merge-warn", self.html)
+        self.assertIn("manualMerged", self.html)
+        self.assertNotIn("Different Source Rates", self.html)
 
     def test_saved_bills_and_owner_ui(self):
         for label in ("View Bill", "Reopen Bill", "Edit Bill", "Previous Revisions",

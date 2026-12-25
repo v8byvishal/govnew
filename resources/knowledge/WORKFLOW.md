@@ -29,14 +29,16 @@ are not added to the claim total and never appear in printed bills or
 generated claim PDFs.
 
 ## Pharmacy and consumables
-With Medicine merge on, pharmacy items sharing the exact same normalized
-full name merge even at different source rates: quantities and amounts
-add up (paise-integer arithmetic), the shown rate is the weighted average
-(total amount / total quantity), and rows whose effective source unit
-rates differ are highlighted and labelled Different Source Rates with an
-Inspect source rates breakdown. Different strengths, formulations or
-brands are different names and never merge automatically — similar names
-are flagged for manual checking only. Patient Payable items are never
+With Medicine merge on, pharmacy items merge only when the exact same
+normalized full name and the same source rate match. Same name at
+different source rates stays separate by default; the user may approve
+an explicit Merge Manually (confirmation shows sources and the weighted
+result = total amount / total quantity, paise-integer arithmetic) or
+Keep Separate. Source rows are always preserved in bill history, totals
+never change due to merging, and no internal review labels appear in
+generated PDFs. Different strengths, formulations or brands are
+different names and never merge automatically — similar names are
+flagged for manual checking only. Patient Payable items are never
 merged into claim totals and never printed.
 
 ## Saving, revisions and reopening
@@ -63,24 +65,29 @@ description, official-catalogue status and the selected ward rate;
 missing codes may become custom codes or stay unresolved — official
 rates are never fabricated and workbooks are never modified.
 
-## Save PDF and Print
+## Save PDF (only output action)
 
 - **Save PDF** (header): generates a real PDF offline inside the app and opens a Save As
-  dialog. It never opens the Print dialog, and generated PDFs contain no browser headers,
-  footers, URLs or app branding — only bill content and page numbers. Suggested filename:
-  `BPLIP/IP-ID_PATIENT_NAME_BILL-NUMBER_DD-MM-YYYY.pdf`, taken from the saved bill values
-  (user-editable in the Save As dialog).
-- **Print / PDF** (header): the browser print workflow for paper output.
-- Pharmacy breakups (and other annexures) are placed by **Breakup position** in Print
-  settings: *Separate page (default)*, *After main bill*, or *Immediately after the
-  DRGU100 row*. The choice is respected by both Save PDF and Print. Internal processing
-  counters (line counts / merge counts) stay on screen only and never appear on a printed
-  page or generated PDF. Patient Payable likewise stays on screen only.
-
-## Print / PDF
-Print settings control paper, orientation, margins and font size.
-Annexure printing can be switched off there. Patient Payable content is
-excluded from print output by design, regardless of settings.
+  dialog. There is no Print button and no browser Print dialog anywhere;
+  generated PDFs are written by the bundled generator, so they contain no
+  browser date/time, title, localhost URL, app branding or processing
+  metadata — only bill content and the custom footer
+  (`Page N of M - BillRef - IPRef`, built from the actual bill). Suggested
+  filename: `IP_PATIENT_NAME_BILLNO_DD-MM-YYYY.pdf` (Windows-invalid
+  characters sanitized), taken from the saved bill values.
+- The bill layout follows the hospital reference format: centered
+  `Final - Bill`, patient-info block (Bill No/Date, Name/Age-Sex,
+  DOA/DOD), a divider line beneath it, the main bill table directly
+  under the divider, a second divider after the main table, then total,
+  amount in words, credit/hospital name and authorised signatory line.
+  After the main bill come the separate **PHARMACY BREAKUP** and
+  **CONSUMABLES BREAKUP** annexures (DRGU100/CNSU100 stay linked to
+  them; annexure totals are never added twice). Breakup position
+  (PDF settings): *Separate page (default)*, *After main bill*, or
+  *Immediately after the DRGU100 row*.
+- Internal processing counters (line counts / merge counts) stay on
+  screen only and never appear in a generated PDF. Patient Payable
+  likewise stays on screen only.
 
 ## Backup and restore
 Data & Backup shows the exact data folder location. "Backup banayein"

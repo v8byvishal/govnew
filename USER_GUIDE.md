@@ -59,22 +59,26 @@ folder together. The exact data-folder path is shown in the app under
    **Edit Bill**, **Previous Revisions** (view/restore an older revision
    as a new latest revision) or move a bill to the **Recycle Bin**
    (restore it later, or permanently delete it as Owner Admin).
-9. **Print settings** (paper, orientation, margins, font, annexure on/off),
-   then **Save PDF** (direct PDF file) or **Print / PDF**.
+9. **PDF settings** (paper, orientation, margins, font, breakup position),
+   then **Save PDF** — it writes the complete PDF file directly (no browser
+   Print dialog, no browser headers/footers or URLs in the file). The file
+   name is generated from the bill itself, e.g.
+   `BPLIP44061_MR._SANTOSH_KUMAR_SHARMA_33538_05-12-2026.pdf`.
 
 ## Medicine merging
 
-With **Medicine merge** on, pharmacy items with the *exactly same
-normalized full name* merge — even when source rates differ. Quantities
-and amounts are added with decimal-safe (paise-integer) arithmetic; the
-displayed rate is the weighted average `total amount / total quantity`.
-A merged row whose effective source unit rates differ is highlighted in
-amber and labelled **Different Source Rates**; open **Inspect source
-rates** on screen to see every original rate, quantity and amount.
-Different strengths, formulations or dosage forms are different full
-names and are never merged (similar names are only flagged for manual
-checking). The merged amount always equals the sum of the source
-amounts exactly, and the claim total never changes because of merging.
+With **Medicine merge** on, pharmacy items merge only when the *exactly
+same normalized full name* **and the same source rate** match. When the
+same name appears at different source rates, the entries stay **separate
+by default** (on screen and in the PDF, with their original rates) — the
+app shows a review note and you may choose **Merge Manually** (after a
+confirmation showing the weighted-rate result) or **Keep Separate**.
+Manual merges use the weighted average `total amount / total quantity`
+with decimal-safe (paise-integer) arithmetic and keep every source row
+in the bill history. Different strengths, formulations or dosage forms
+are different full names and are never merged (similar names are only
+flagged for manual checking). Merging never changes any total, and no
+internal review labels ever appear in the generated PDF.
 
 ## Owner security, custom codes and code review
 

@@ -61,12 +61,20 @@
     var q = qtyUnits(i.qty);
     return q ? Math.round(cents(i.amt) * 1e6 / q) : cents(i.rate);
   }
-  function groupedMerge(list, merge, isPharmacy) {
+  function normKey(name) { return String(name || '').toUpperCase().replace(/[^A-Z0-9%.]/g, ''); }
+  function manualSetOf(mm) {
+    var s = {};
+    if (Array.isArray(mm)) mm.forEach(function (x) { s[normKey(x)] = true; });
+    else if (mm && typeof mm === 'object') Object.keys(mm).forEach(function (x) { if (mm[x]) s[normKey(x)] = true; });
+    return s;
+  }
+  function groupedMerge(list, merge, isPharmacy, manualMerges) {
     if (!merge) return list.slice();
+    var man = manualSetOf(manualMerges);
     var m = {}, order = [];
     list.forEach(function (src) {
-      var full = String(src.name || '').toUpperCase().replace(/[^A-Z0-9%.]/g, '');
-      var k = isPharmacy ? full : full + '|' + cents(src.rate);
+      var full = normKey(src.name);
+      var k = isPharmacy ? (man[full] ? full : full + '|' + cents(src.rate)) : full + '|' + cents(src.rate);
       var o = m[k];
       if (!o) {
         o = m[k] = Object.assign({}, src, { qtyU: 0, amtC: 0, c: 0, sources: [], rateCents: {} });
@@ -83,6 +91,7 @@
       o.amt = o.amtC / 100;
       o.rate = o.qtyU ? o.amtC * 10000 / o.qtyU : 0;
       o.diffRates = Object.keys(o.rateCents).length > 1;
+      o.manualMerged = !!man[normKey(o.name)];
       return o;
     }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
   }
@@ -92,12 +101,14 @@
     var st = Object.assign({ paper: 'A4', orient: 'portrait', top: 12, right: 12, bottom: 12, left: 12, font: 11 }, input.settings || {});
     var breakupPos = st.breakupPos || input.breakupPos || 'page';
     var merge = !!input.merge;
+    var manualMerges = input.manualMerges || (data && data.manualMerges) || {};
     var JsPDF = input.jsPDF || (root.jspdf && root.jspdf.jsPDF) || (typeof window !== 'undefined' && window.jspdf && window.jspdf.jsPDF);
     if (!JsPDF) throw new Error('PDF library not loaded');
     var formats = { A4: [210, 297], Letter: [215.9, 279.4], Legal: [215.9, 355.6] };
     var fmt = formats[st.paper] || formats.A4;
     var doc = new JsPDF({ orientation: st.orient === 'landscape' ? 'landscape' : 'portrait', unit: 'mm', format: fmt });
     if (typeof doc.autoTable !== 'function') throw new Error('PDF table plugin not loaded');
+    try { doc.setProperties({ title: '', creator: '', producer: '' }); } catch (e) { /* metadata is optional */ }
     var pageW = doc.internal.pageSize.getWidth(), pageH = doc.internal.pageSize.getHeight();
     var M = { top: +st.top || 12, right: +st.right || 12, bottom: +st.bottom || 12, left: +st.left || 12 };
     var fontName = 'helvetica';
@@ -141,8 +152,7 @@
         if (String(sourceItems[si].code || '').toUpperCase() === String(r.code || '').toUpperCase()) { src = sourceItems[si].name; break; }
       }
       var desc = sn ? sn.description : x ? x[0] : cu ? cu.description : (src || 'Code rate list me nahi');
-      var badge = (sn || cu) ? ' — Owner Admin Custom Code' : (!x ? ' — Unverified / Missing Code' : '');
-      return [r.code, desc + badge, money(rate), qtyFmt(r.qty * r.f), money(amt)];
+      return [r.code, desc, money(rate), qtyFmt(r.qty * r.f), money(amt)];
     });
     var annexGroups = {}, groupOrder = [];
     allItems.filter(input.isAn).forEach(function (i) {
@@ -159,10 +169,20 @@
     });
     var otherItems = (d.items || []).filter(function (i) { return !i.code && !input.isAn(i) && i.dept !== 'Room Rent'; });
 
-    /* --- layout --- */
+    /* --- layout: hospital Final-Bill reference structure ---
+     * Centered heading, patient-info block, horizontal divider, main bill
+     * directly underneath, divider after the main bill, total + amount in
+     * words, credit/signatory, then separate PHARMACY and CONSUMABLES
+     * breakup annexures. No internal labels or metadata are printed. */
     var y = M.top;
     var endY = function () { return pageH - M.bottom; };
-    doc.setFont(fontName, 'bold'); doc.setFontSize(16 * sf); doc.setTextColor(20, 35, 43);
+    function divider(yy) {
+      if (yy > endY() - 10) { doc.addPage(); yy = M.top; }
+      doc.setDrawColor(0, 0, 0); doc.setLineWidth(0.5);
+      doc.line(M.left, yy, pageW - M.right, yy);
+      return yy + 4;
+    }
+    doc.setFont(fontName, 'bold'); doc.setFontSize(16 * sf); doc.setTextColor(0, 0, 0);
     doc.text('Final - Bill', pageW / 2, y + 5, { align: 'center' });
     y += 12;
     doc.setFont(fontName, 'normal'); doc.setFontSize(9.5 * sf);
@@ -173,13 +193,14 @@
     metaL.forEach(function (kv, i) { doc.text(kv[0] + ' ' + (kv[1] || ''), M.left, y + i * 5.2); });
     metaR.forEach(function (kv, i) { doc.text(kv[0] + ' ' + (kv[1] || ''), midX, y + i * 5.2); });
     y += metaL.length * 5.2 + 2;
+    y = divider(y);
 
     var tableStyles = {
       styles: {
         font: fontName, fontSize: 9.5 * sf, cellPadding: { top: 1.5, bottom: 1.5, left: 1.8, right: 1.8 },
-        lineWidth: 0.12, lineColor: [150, 165, 165], textColor: [20, 35, 43]
+        lineWidth: 0.12, lineColor: [130, 130, 130], textColor: [0, 0, 0]
       },
-      headStyles: { fillColor: [228, 237, 237], textColor: [20, 35, 43], font: fontName, fontStyle: 'bold', fontSize: 9.5 * sf },
+      headStyles: { fillColor: [232, 232, 232], textColor: [0, 0, 0], font: fontName, fontStyle: 'bold', fontSize: 9.5 * sf },
       rowPageBreak: 'avoid'
     };
     function mainTable(rowsArr, startY, head) {
@@ -198,14 +219,14 @@
       }));
       return doc.lastAutoTable.finalY;
     }
-    function annexTable(titleText, list, startY, headingAbove) {
+    function annexTable(titleText, list, startY, headingAbove, isPharmacySection) {
       if (headingAbove && startY > endY() - 24) { doc.addPage(); startY = M.top; }
       var hy = startY;
-      doc.setFont(fontName, 'bold'); doc.setFontSize(11 * sf); doc.setTextColor(11, 79, 77);
+      doc.setFont(fontName, 'bold'); doc.setFontSize(11.5 * sf); doc.setTextColor(0, 0, 0);
       doc.text(titleText, M.left, hy + 4);
-      doc.setTextColor(20, 35, 43);
-      var merged = groupedMerge(list, merge, /pharmacy/i.test(titleText));
-      var rowsA = merged.map(function (i) { return [i.name + (i.diffRates ? ' — Different Source Rates' : ''), money(i.rate), qtyFmt(i.qty), money(i.amt)]; });
+      doc.setTextColor(0, 0, 0);
+      var merged = groupedMerge(list, merge, !!isPharmacySection, manualMerges);
+      var rowsA = merged.map(function (i) { return [i.name, money(i.rate), qtyFmt(i.qty), money(i.amt)]; });
       rowsA.push(['', '', 'Total', money(list.reduce(function (n, i) { return n + cents(i.amt); }, 0) / 100)]);
       doc.autoTable(Object.assign({}, tableStyles, {
         margin: { top: M.top, right: M.right, bottom: M.bottom, left: M.left },
@@ -218,29 +239,26 @@
           2: { halign: 'right', cellWidth: 13 },
           3: { halign: 'right', cellWidth: 31 }
         },
-        footStyles: { fontStyle: 'bold' },
-        didParseCell: function (data) {
-          if (data.section === 'body' && merged[data.row.index] && merged[data.row.index].diffRates) {
-            data.cell.styles.fillColor = [255, 243, 205];
-          }
-        }
+        footStyles: { fontStyle: 'bold' }
       }));
       return doc.lastAutoTable.finalY;
     }
+    var pharmItems = allItems.filter(input.isPh);
+    var consItems = allItems.filter(input.isCn);
+    var otherDepts = groupOrder.filter(function (dept) { return !input.isPh({ dept: dept }) && !input.isCn({ dept: dept }); });
     var drguIdx = body.findIndex(function (r) { return r[0] === 'DRGU100'; });
-    var pharmDepts = groupOrder.filter(function (dept) { return input.isPh({ dept: dept }); });
-    var inlinePharm = breakupPos === 'inline' && drguIdx >= 0 && pharmDepts.length > 0;
+    var inlinePharm = breakupPos === 'inline' && drguIdx >= 0 && pharmItems.length > 0;
 
     if (inlinePharm) {
       y = mainTable(body.slice(0, drguIdx + 1), y, true);
-      pharmDepts.forEach(function (dept) { y = annexTable(dept, annexGroups[dept], y + 3, true) + 3; });
+      y = annexTable('PHARMACY BREAKUP', pharmItems, y + 4, true, true) + 3;
       if (body.length > drguIdx + 1) y = mainTable(body.slice(drguIdx + 1), y + 2, false);
     } else {
       y = mainTable(body, y, true);
     }
 
-    y += 4;
-    doc.setFont(fontName, 'bold'); doc.setFontSize(12 * sf);
+    y = divider(y + 2);
+    doc.setFont(fontName, 'bold'); doc.setFontSize(12 * sf); doc.setTextColor(0, 0, 0);
     doc.text('TOTAL AMOUNT: ₹' + money(total), pageW - M.right, y + 5, { align: 'right' });
     y += 10;
     doc.setFont(fontName, 'normal'); doc.setFontSize(9.5 * sf);
@@ -251,30 +269,39 @@
     doc.text('Credit : C/O NHA, Dated:- ' + (p.date || ''), M.left, y + 4);
     var signX = pageW - M.right;
     doc.text('For: Apollo Sage Hospital', signX, y + 4, { align: 'right' });
-    doc.text('Authorised Signatory', signX, y + 16, { align: 'right' });
-    y += 20;
-    doc.setFontSize(8 * sf); doc.setTextColor(90, 105, 105);
-    var billLine = [p.bill, p.ip].filter(Boolean).join(' - ');
-    if (billLine) doc.text(billLine, M.left, y + 3);
-    doc.setTextColor(20, 35, 43);
+    doc.setLineWidth(0.3); doc.setDrawColor(0, 0, 0);
+    doc.line(signX - 42, y + 13, signX, y + 13);
+    doc.text('Authorised Signatory', signX, y + 18, { align: 'right' });
+    y += 22;
 
-    var restDepts = inlinePharm ? groupOrder.filter(function (dept) { return pharmDepts.indexOf(dept) < 0; }) : groupOrder;
-    if (restDepts.length || otherItems.length) {
+    var hasRestAnnex = consItems.length || otherDepts.length || otherItems.length || (!inlinePharm && pharmItems.length);
+    if (hasRestAnnex) {
       if (breakupPos === 'page' && !inlinePharm) { doc.addPage(); y = M.top; }
-      groupOrder.filter(function (dept) { return restDepts.indexOf(dept) >= 0; }).forEach(function (dept) {
-        y = annexTable(dept, annexGroups[dept], y + 6, true) + 4;
+      if (!inlinePharm && pharmItems.length) y = annexTable('PHARMACY BREAKUP', pharmItems, y + 4, true, true) + 4;
+      if (consItems.length) y = annexTable('CONSUMABLES BREAKUP', consItems, y + 6, true, false) + 4;
+      otherDepts.forEach(function (dept) {
+        y = annexTable(String(dept).toUpperCase(), annexGroups[dept], y + 6, true, false) + 4;
       });
-      if (otherItems.length) y = annexTable('Items without CGHS code', otherItems, y + 6, true);
+      if (otherItems.length) y = annexTable('OTHER ITEMS', otherItems, y + 6, true, false);
     }
 
     var pages = doc.getNumberOfPages();
     var footerY = pageH - Math.max(6, M.bottom * 0.55);
-    doc.setFont(fontName, 'normal'); doc.setFontSize(7.5 * sf); doc.setTextColor(110, 125, 125);
+    var ipRaw = String(p.ip || '');
+    var ipRef = ipRaw.replace(/^([A-Za-z]+)(\d)/, '$1 $2');
+    var billRaw = String(p.billRef || p.creditNo || p.bill || '');
+    var billRef = billRaw;
+    if (/^\d+$/.test(billRaw)) {
+      var ipPre = (ipRaw.match(/^[A-Za-z]+/) || [''])[0].replace(/IP$/i, '');
+      if (ipPre) billRef = ipPre + '-ICR-' + billRaw;
+    }
+    doc.setFont(fontName, 'normal'); doc.setFontSize(8 * sf); doc.setTextColor(70, 70, 70);
     for (var i = 1; i <= pages; i++) {
       doc.setPage(i);
-      doc.text('Page ' + i + ' of ' + pages, pageW - M.right, footerY, { align: 'right' });
+      var footerText = ['Page ' + i + ' of ' + pages, billRef, ipRef].filter(Boolean).join(' - ');
+      doc.text(footerText, M.left, footerY);
     }
-    doc.setTextColor(20, 35, 43);
+    doc.setTextColor(0, 0, 0);
     return doc;
   }
 

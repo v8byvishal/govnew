@@ -328,12 +328,17 @@ class FrontendV103Tests(unittest.TestCase):
             self.assertIn(needle, self.html)
 
     def test_smart_merge_rules_in_both_renderers(self):
+        # 1.0.4 correction: different-rate entries stay separate by default;
+        # internal labels never reach the PDF, merging needs user approval.
         for src in (self.html, self.billpdf):
             self.assertIn("diffRates", src)
-            self.assertIn("Different Source Rates", src)
+            self.assertNotIn("Different Source Rates", src)
         self.assertIn("Inspect source rates", self.html)
         self.assertIn("isPharm=/pharmacy/i.test(t)", self.html)
-        self.assertIn("/pharmacy/i.test(titleText)", self.billpdf)
+        self.assertIn("data-manualmerge", self.html)
+        self.assertIn("kept separate by default", self.html)
+        self.assertIn("manualMerges", self.billpdf)
+        self.assertIn("isPharmacySection", self.billpdf)
         # Exact-name identity: strength/formulation tokens are kept in the key.
         self.assertIn("replace(/[^A-Z0-9%.]/g,'')", self.html)
 

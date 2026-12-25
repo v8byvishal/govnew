@@ -80,9 +80,11 @@ class FrontendInvariantTests(unittest.TestCase):
         self.assertIn("${+(r.qty*r.f).toFixed(2)}", self.html)  # printed qty uses factor
 
     def test_patient_payable_never_prints(self):
-        # Kept internally, rendered with class 'x', and .x is hidden in print.
+        # Kept internally and shown on screen only; the PDF generator never
+        # reads it (asserted in test_pdf_output) and no print CSS remains.
         self.assertIn("annexTbl('Patient Payable (claim me nahi joda)',d.pp,'x')", self.html)
-        self.assertIn("@media print{header,aside,#vw,.x{display:none!important}", self.html)
+        self.assertNotIn("@media print", self.html)
+        self.assertNotIn("window.print", self.html)
         self.assertIn("items:r.items.filter(i=>!i.pp),pp:r.items.filter(i=>i.pp)", self.html)
 
     def test_deterministic_totals_come_from_embedded_table(self):

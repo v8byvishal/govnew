@@ -105,10 +105,11 @@ railway = {
                  "factors": {r["code"]: factors.get(id(r), 1) for r in rail_rows}},
 }
 
-# Same-name medicine merging: same normalized name with different source
-# rates merges to the exact amount sum at the weighted-average rate, while
-# different strengths/formulations stay separate. Also carries an owner
-# custom-code row snapshot (rates frozen at save time).
+# Medicine merge rules (1.0.4): same normalized name with DIFFERENT source
+# rates stays SEPARATE by default (MEDICINE A, MALIDENS); same-rate rows
+# merge; different strengths/formulations stay separate; a consumables row
+# exercises the separate CONSUMABLES BREAKUP section. Also carries an
+# owner custom-code row snapshot (rates frozen at save time).
 merge_items = [
     {"dept": "IP Pharmacy", "name": "MEDICINE A", "rate": 100, "qty": 5, "amt": 500, "code": ""},
     {"dept": "IP Pharmacy", "name": "Medicine A", "rate": 120, "qty": 3, "amt": 360, "code": ""},
@@ -116,9 +117,14 @@ merge_items = [
     {"dept": "IP Pharmacy", "name": "MEDICINE A 100MG CAPSULE", "rate": 100, "qty": 1, "amt": 100, "code": ""},
     {"dept": "IP Pharmacy", "name": "MEDICINE B", "rate": 50, "qty": 2, "amt": 100, "code": ""},
     {"dept": "IP Pharmacy", "name": "MEDICINE B", "rate": 50, "qty": 2, "amt": 100, "code": ""},
+    {"dept": "IP Pharmacy", "name": "MALIDENS I.V. 100ML", "rate": 780.80, "qty": 9, "amt": 7027.20, "code": ""},
+    {"dept": "IP Pharmacy", "name": "MALIDENS I.V. 100ML", "rate": 819.84, "qty": 6, "amt": 4919.04, "code": ""},
+]
+merge_consumables = [
+    {"dept": "Ward Consumables", "name": "COTTON WOOL 100G", "rate": 50, "qty": 2, "amt": 100, "code": ""},
 ]
 synthetic_merge = {
-    "label": "synthetic smart medicine merge + custom snapshot row",
+    "label": "different-rate medicines kept separate + custom snapshot + consumables section",
     "scheme": "CGHS", "ward": 0, "merge": True, "settings": SETTINGS,
     "data": {
         "p": {"bill": "MERGE-1", "ip": "MERGEIP1", "name": "Mr Merge Test",
@@ -127,11 +133,11 @@ synthetic_merge = {
         "rows": [{"code": "CN001", "qty": 1, "f": 1},
                  {"code": "OWN001", "qty": 2, "f": 1,
                   "customSnapshot": {"description": "Owner added procedure", "rates": [1000, 1100, 1200]}}],
-        "items": merge_items, "ex": [],
+        "items": merge_items + merge_consumables, "ex": [],
         "pp": [{"dept": "Patient Payable", "name": "PP-SECRET-ITEM", "rate": 10, "qty": 1, "amt": 10, "code": "", "pp": 1}],
-        "off": {}, "hr": {}, "auto": True, "sum": {}, "lines": [], "docId": "",
+        "off": {}, "hr": {}, "auto": True, "sum": {}, "lines": [], "manualMerges": {}, "docId": "",
     },
-    "expected": {"total": 3710.0, "pharmacyTotal": 1360.0, "mergedPharmacy": 4, "rawPharmacy": 6},
+    "expected": {"total": 15756.24, "pharmacyTotal": 13306.24, "mergedPharmacy": 7, "rawPharmacy": 8, "consumableTotal": 100.0},
 }
 
 for name, fx in [("reference_bill", reference), ("synthetic_small", small), ("synthetic_railway", railway), ("synthetic_merge", synthetic_merge)]:

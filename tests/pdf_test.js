@@ -53,11 +53,12 @@ const fonts = {
   bold: fs.readFileSync(path.join(ROOT, 'resources/fonts/DejaVuSans-Bold.ttf')).toString('base64'),
 };
 
-function generate(fixture, breakupPos, mergeOverride) {
+function generate(fixture, breakupPos, mergeOverride, manualMerges) {
   const doc = GovClaimPdf.createPdf({
     scheme: fixture.scheme,
     ward: fixture.ward,
     merge: mergeOverride !== undefined ? mergeOverride : fixture.merge,
+    manualMerges,
     breakupPos,
     settings: Object.assign({}, fixture.settings, { breakupPos }),
     data: JSON.parse(JSON.stringify(fixture.data)),
@@ -69,8 +70,8 @@ function generate(fixture, breakupPos, mergeOverride) {
 // --- filename rules --------------------------------------------------------
 const fixedToday = new Date(2026, 11, 25);
 const cases = [
-  [{ ip: 'BPLIP44061', name: 'Mr Santosh Kumar Sharma', bill: '33538', date: '05/12/2026' },
-   'BPLIP44061_MR_SANTOSH_KUMAR_SHARMA_33538_05-12-2026.pdf'],
+  [{ ip: 'BPLIP44061', name: 'Mr. Santosh Kumar Sharma', bill: '33538', date: '05/12/2026' },
+   'BPLIP44061_MR._SANTOSH_KUMAR_SHARMA_33538_05-12-2026.pdf'],
   [{ ip: ' X<1> ', name: '  A/B  C:D ', bill: ' B-2 ', date: '2026-01-02' }, null], // checked below
   [{}, null],
 ];
@@ -106,16 +107,25 @@ console.log('reference_bill_page_nomerge.pdf written');
 const mergeFx = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/synthetic_merge.json'), 'utf8'));
 fs.writeFileSync(path.join(outDir, 'synthetic_merge_page_nomerge.pdf'), generate(mergeFx, 'page', false));
 console.log('synthetic_merge_page_nomerge.pdf written');
+// user-approved manual merge of MEDICINE A only (different rates)
+fs.writeFileSync(path.join(outDir, 'synthetic_merge_manual.pdf'), generate(mergeFx, 'page', undefined, { MEDICINEA: true }));
+console.log('synthetic_merge_manual.pdf written');
 
-// --- smart same-name merge unit checks (exact-name identity only) -------
+// --- medicine merge unit checks (1.0.4: different rates stay separate) --
 {
   const gm = GovClaimPdf._groupedMerge;
   const item = (name, rate, qty) => ({ dept: 'IP Pharmacy', name, rate, qty, amt: Math.round(rate * qty * 100) / 100 });
   const diff = gm([item('MEDICINE A', 100, 5), item('Medicine A', 120, 3)], true, true);
-  if (diff.length !== 1 || diff[0].qty !== 8 || diff[0].amt !== 860 || !diff[0].diffRates ||
-      Math.abs(diff[0].rate - 107.5) > 1e-9 || diff[0].sources.length !== 2) {
-    throw new Error('different-rate merge failed: ' + JSON.stringify(diff));
+  if (diff.length !== 2 || diff.some(x => x.manualMerged)) {
+    throw new Error('different-rate entries must stay separate by default: ' + JSON.stringify(diff));
   }
+  const manual = gm([item('MEDICINE A', 100, 5), item('Medicine A', 120, 3)], true, true, { MEDICINEA: true });
+  if (manual.length !== 1 || manual[0].qty !== 8 || manual[0].amt !== 860 || !manual[0].diffRates || !manual[0].manualMerged ||
+      Math.abs(manual[0].rate - 107.5) > 1e-9 || manual[0].sources.length !== 2) {
+    throw new Error('approved manual merge failed: ' + JSON.stringify(manual));
+  }
+  const malidens = gm([item('MALIDENS I.V. 100ML', 780.80, 9), item('MALIDENS I.V. 100ML', 819.84, 6)], true, true);
+  if (malidens.length !== 2) throw new Error('MALIDENS different-rate rows must stay separate');
   const same = gm([item('MEDICINE B', 50, 2), item('MEDICINE B', 50, 2)], true, true);
   if (same.length !== 1 || same[0].qty !== 4 || same[0].amt !== 200 || same[0].diffRates) {
     throw new Error('same-rate merge failed: ' + JSON.stringify(same));
@@ -130,5 +140,5 @@ console.log('synthetic_merge_page_nomerge.pdf written');
   if (qtyOnly.length !== 1 || qtyOnly[0].diffRates || qtyOnly[0].amt !== 750) {
     throw new Error('quantity-only difference must not flag different rates');
   }
-  console.log('smart merge unit checks OK');
+  console.log('medicine merge unit checks OK');
 }
