@@ -105,3 +105,10 @@ applied at parse time (alias column + name) and in CGHS portal paste:
 - Packaged Windows EXE: CI branch + tag builds with the lifecycle
   smoke (see release notes). Screenshot capture in CI remains
   best-effort (see LIFECYCLE_TEST_REPORT_1.1.0.md).
+
+## Release v1.2.0
+
+- https://github.com/v8byvishal/govnew/releases/tag/v1.2.0
+- EXE: 11,404,252 bytes, SHA-256 `56399c48db17e1af39552dfe7c7a6dd0af061e722f80e78fc9f80309b88353eb`
+- ZIP: 11,664,697 bytes, SHA-256 `d5b0c07f7f1accfffa2d82c83a11fd54270826c0b1ccbb24b06a7e3fe91ce9b2`
+- Tag CI run 51794660406 passed (packaged EXE smoke + lifecycle).
