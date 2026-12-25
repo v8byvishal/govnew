@@ -31,14 +31,25 @@ folder together. The exact data-folder path is shown in the app under
 ## Everyday workflow
 
 1. Double-click the EXE. The interface opens in your default browser,
-   served only on this computer (`127.0.0.1`). Close the browser tab
-   and the app window to stop; data is saved on disk continuously.
+   served only on this computer (`127.0.0.1`). The left navigation rail
+   holds the sections: **Dashboard**, **New Bill**, **Saved Bills**,
+   **Pharmacy & Consumables**, **Rate Catalogue**, **Custom Codes**,
+   **Smart Search**, **Data & Backup** and **PDF Layout Settings**.
+   Only the tools for the current section are shown.
+   To finish: click **Exit Application** (top-right) — it stops the
+   local server, closes the database and unlocks the application
+   folder so the folder can be moved or deleted normally. Closing the
+   last browser tab also stops the app automatically. If the current
+   bill has unsaved changes you will be asked to confirm first. Saved
+   data always stays in `GovClaim Studio_Data`.
 2. **Hospital bill upload** — choose the hospital PDF. Patient details,
    items and department totals are read automatically (offline, bundled
    PDF.js). The original PDF is archived in `Documents/`.
 3. Choose the ward: **General / Semi Private / Private** — rates always
    come from the ward workbooks.
-4. Toggle **CGHS** / **Railway** at the top.
+4. Toggle **CGHS** / **Railway** in the New Bill toolbar (the toolbar
+   above the bill shows only bill tools: scheme, upload, ward,
+   medicine merge, save and Save PDF).
    - *Railway:* with **Auto 100/50/25%** on, procedure rows are ordered
      by CGHS rate — highest at 100%, next at 50%, the rest at 25%
      (quantity-based, exactly as before). Fix a row's % manually to
@@ -59,10 +70,16 @@ folder together. The exact data-folder path is shown in the app under
    **Edit Bill**, **Previous Revisions** (view/restore an older revision
    as a new latest revision) or move a bill to the **Recycle Bin**
    (restore it later, or permanently delete it as Owner Admin).
-9. **PDF settings** (paper, orientation, margins, font, breakup position),
-   then **Save PDF** — it writes the complete PDF file directly (no browser
-   Print dialog, no browser headers/footers or URLs in the file). The file
-   name is generated from the bill itself, e.g.
+9. Open **PDF Layout Settings** (left navigation). You will see a live
+   A4 paper preview drawn with the same layout engine that writes the
+   PDF: adjust the top/right/bottom/left margins by typing values or by
+   dragging the dark handles on the sheet, choose page size (A4 /
+   Letter / Legal) and orientation, then **Save Layout Settings** (or
+   **Reset to Default** for the reference hospital layout: A4 portrait,
+   left 12 mm, right 11 mm, top 44.2 mm, bottom 69 mm). Then **Save PDF**
+   in New Bill — it writes the complete PDF file directly (no browser
+   Print dialog, no browser headers/footers or URLs in the file). The
+   file name is generated from the bill itself, e.g.
    `BPLIP44061_MR._SANTOSH_KUMAR_SHARMA_33538_05-12-2026.pdf`.
 
 ## Medicine merging
@@ -106,7 +123,7 @@ official workbooks are never modified.
 
 ## Smart Search (offline)
 
-**Smart Search** button in the header. Type a code, a medicine/item name
+**Smart Search** section (left navigation). Type a code, a medicine/item name
 (with brand/strength), or a question about the app. Results show:
 
 - **Catalogue matches** — code, description and ward rates copied

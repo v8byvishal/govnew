@@ -131,6 +131,34 @@ class PdfOutputTests(unittest.TestCase):
         self.assertIn("1,360.00", text)
         self.assertIn("CNSU100", text)
 
+    def _frag_positions(self, name):
+        """(text, x_pt, y_pt) fragments from page 1 using pypdf visitor."""
+        frags = []
+        def visitor(text, cm, tm, font_dict, font_size):
+            if text.strip():
+                frags.append((text, tm[4] * cm[0] + tm[5] * cm[2] + cm[4],
+                              tm[4] * cm[1] + tm[5] * cm[3] + cm[5]))
+        PdfReader(str(self.out / f"{name}.pdf")).pages[0].extract_text(
+            visitor_text=visitor)
+        return frags
+
+    def test_custom_margins_move_printed_table(self):
+        # 1.1.0: settings margins now drive the real PDF geometry (and the
+        # live preview uses the same layoutFor). left=25mm/top=20mm must
+        # move the table right and the title up vs the golden defaults.
+        custom = self._frag_positions("synthetic_margins")
+        golden = self._frag_positions("synthetic_merge_browserpath")
+        def find(frags, needle):
+            for text, x, y in frags:
+                if needle in text:
+                    return x, y
+            return None
+        cx, cy = find(custom, "PACKAGE"), find(custom, "Final - Bill")
+        gx, gy = find(golden, "PACKAGE"), find(golden, "Final - Bill")
+        self.assertTrue(cx and cy and gx and gy, (cx, cy, gx, gy))
+        self.assertGreater(cx[0], gx[0] + 20)   # ~13mm further right
+        self.assertGreater(cy[1], gy[1] + 40)   # title higher on the page
+
     def test_small_page_mode_and_no_double_count(self):
         text = self.joined("synthetic_small_page")
         self.assertIn("1,360.00", text)

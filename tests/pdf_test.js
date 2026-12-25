@@ -142,6 +142,25 @@ console.log('synthetic_merge_manual.pdf written');
   console.log('layout_visual.pdf written');
 }
 
+// --- layoutFor: shared geometry (PDF engine + live preview, 1.1.0) ---
+{
+  const lf = GovClaimPdf.layoutFor;
+  const approx = (a, b) => Math.abs(a - b) < 0.01;
+  const g = lf({}, 210, 297);
+  if (!(approx(g.L, 12) && approx(g.Rr, 199) && approx(g.TOP, 44.2) && approx(g.BOTLIM, 228)))
+    throw new Error('layoutFor golden defaults drifted: ' + JSON.stringify(g));
+  const m = lf({ left: 20, right: 15, top: 25, bottom: 30 }, 210, 297);
+  if (!(approx(m.L, 20) && approx(m.Rr, 195) && approx(m.TOP, 25) && approx(m.BOTLIM, 267)))
+    throw new Error('layoutFor custom margins wrong: ' + JSON.stringify(m));
+  if (Math.abs(m.cols.reduce((a, b) => a + b, 0) - m.contentW) > 0.01)
+    throw new Error('layoutFor cols do not sum to content width');
+  console.log('layoutFor checks OK (golden defaults + custom margins)');
+  const fxm = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/synthetic_merge.json'), 'utf8'));
+  fxm.settings = Object.assign({}, fxm.settings, { left: 25, right: 25, top: 20, bottom: 40 });
+  fs.writeFileSync(path.join(outDir, 'synthetic_margins.pdf'), generate(fxm, 'page'));
+  console.log('synthetic_margins.pdf written');
+}
+
 // --- medicine merge unit checks (1.0.4: different rates stay separate) --
 {
   const gm = GovClaimPdf._groupedMerge;

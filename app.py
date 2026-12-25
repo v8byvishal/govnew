@@ -19,6 +19,7 @@ import os
 import socket
 import sys
 import threading
+import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -27,7 +28,7 @@ from urllib.parse import urlparse, parse_qs, unquote
 from govclaim_store import DATA_DIR_NAME, Store
 from govclaim_rag import Rag
 
-VERSION = "1.0.6"
+VERSION = "1.1.0"
 WORKBOOK_NAMES = ["Cghs_Rate_GENERAL_WARD.xlsx", "CGHS_SEMI_PRIVATE_WARD.xlsx",
                   "CGHS_PRIVATE_WARD.xlsx"]
 MAX_BODY = 64 * 1024 * 1024  # 64 MB hard cap for uploads
@@ -52,9 +53,128 @@ def make_store(data_dir=None):
     return store
 
 
+class ClientRegistry:
+    """Tracks open application pages via heartbeat.
+
+    The browser shell sends a heartbeat every few seconds and a
+    "gone" beacon when its last page closes/hides. When no page has
+    been seen for a short grace period (a reload re-registers almost
+    immediately), the server shuts itself down so the EXE never
+    lingers as an orphan process holding the port and install folder.
+    """
+
+    STALE_AFTER = 15.0   # seconds without heartbeat -> client is gone
+    GRACE = 3.0          # seconds with zero clients before auto-exit
+
+    def __init__(self):
+        self._seen = {}
+        self._lock = threading.Lock()
+        self._seen_ever = False
+        self._empty_since = None
+
+    def heartbeat(self, client_id):
+        if not client_id:
+            return self.count()
+        with self._lock:
+            self._seen[client_id] = time.monotonic()
+            self._seen_ever = True
+            self._empty_since = None
+            return len(self._seen)
+
+    def gone(self, client_id):
+        with self._lock:
+            self._seen.pop(client_id, None)
+            if not self._seen and self._seen_ever and self._empty_since is None:
+                self._empty_since = time.monotonic()
+            return len(self._seen)
+
+    def count(self):
+        with self._lock:
+            return len(self._seen)
+
+    def prune(self):
+        now = time.monotonic()
+        with self._lock:
+            stale = [c for c, ts in self._seen.items() if now - ts > self.STALE_AFTER]
+            for c in stale:
+                del self._seen[c]
+            if not self._seen and self._seen_ever and self._empty_since is None:
+                self._empty_since = now
+            return len(self._seen)
+
+    def should_autoshutdown(self):
+        if not self._seen_ever:
+            return False
+        with self._lock:
+            if self._seen:
+                return False
+            return (self._empty_since is not None
+                    and time.monotonic() - self._empty_since >= self.GRACE)
+
+
+_JOB_HANDLE = None  # keeps the Windows Job Object alive for the process lifetime
+
+
+def _claim_windows_job():
+    """Assign this process to a kill-on-close Job Object (Windows only).
+
+    If the parent/launcher dies abnormally, every application-owned
+    child process is terminated instead of being orphaned. Best-effort:
+    any failure leaves normal behaviour untouched.
+    """
+    global _JOB_HANDLE
+    if sys.platform != "win32" or _JOB_HANDLE:
+        return _JOB_HANDLE
+    try:
+        import ctypes
+        k32 = ctypes.windll.kernel32
+
+        class IO_COUNTERS(ctypes.Structure):
+            _fields_ = [("ReadOperationCount", ctypes.c_uint64),
+                        ("WriteOperationCount", ctypes.c_uint64),
+                        ("OtherOperationCount", ctypes.c_uint64),
+                        ("ReadTransferCount", ctypes.c_uint64),
+                        ("WriteTransferCount", ctypes.c_uint64)]
+
+        class BASIC(ctypes.Structure):
+            _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64),
+                        ("PerJobUserTimeLimit", ctypes.c_int64),
+                        ("LimitFlags", ctypes.c_uint32),
+                        ("MinimumWorkingSetSize", ctypes.c_size_t),
+                        ("MaximumWorkingSetSize", ctypes.c_size_t),
+                        ("ActiveProcessLimit", ctypes.c_uint32),
+                        ("Affinity", ctypes.c_size_t),
+                        ("PriorityClass", ctypes.c_uint32),
+                        ("SchedulingClass", ctypes.c_uint32)]
+
+        class EXTENDED(ctypes.Structure):
+            _fields_ = [("BasicLimitInformation", BASIC),
+                        ("IoInfo", IO_COUNTERS),
+                        ("ProcessMemoryLimit", ctypes.c_size_t),
+                        ("JobMemoryLimit", ctypes.c_size_t),
+                        ("PeakProcessMemoryUsed", ctypes.c_size_t),
+                        ("PeakJobMemoryUsed", ctypes.c_size_t)]
+
+        job = k32.CreateJobObjectW(None, None)
+        if not job:
+            return None
+        info = EXTENDED()
+        info.BasicLimitInformation.LimitFlags = 0x00002000  # KILL_ON_JOB_CLOSE
+        if k32.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info)):
+            if k32.AssignProcessToJobObject(job, k32.GetCurrentProcess()):
+                _JOB_HANDLE = job
+    except Exception:
+        pass
+    return _JOB_HANDLE
+
+
 class App:
     def __init__(self, store):
         self.store = store
+        self.clients = ClientRegistry()
+        self._server = None
+        self._shutdown_started = False
+        self._shutdown_lock = threading.Lock()
         self.rag = Rag(store, resource_dir())
         # Build/rebuild retrieval indexes on first run (fast, ~2.5k codes).
         try:
@@ -65,6 +185,25 @@ class App:
                 store.log("RAG indexes built on first run")
         except Exception as exc:  # never block billing on search indexes
             store.log(f"RAG index init failed: {exc}")
+
+
+    def request_shutdown(self):
+        """Begin graceful shutdown (idempotent, safe from any thread)."""
+        with self._shutdown_lock:
+            if self._shutdown_started or self._server is None:
+                return False
+            self._shutdown_started = True
+        server = self._server
+
+        def _stop():
+            time.sleep(0.25)  # let the HTTP response flush first
+            try:
+                server.shutdown()
+            except Exception:
+                pass
+
+        threading.Thread(target=_stop, daemon=True).start()
+        return True
 
 
 def make_handler(app):
@@ -153,7 +292,8 @@ def make_handler(app):
                     return self.send_json(store.code_report())
                 if path == "/api/system/info":
                     info = store.info()
-                    info.update({"version": VERSION})
+                    info.update({"version": VERSION, "appDir": str(base_dir()),
+                                 "port": app._server.server_address[1] if app._server else None})
                     return self.send_json(info)
                 if path == "/api/system/backups":
                     return self.send_json(store.list_backups())
@@ -195,6 +335,16 @@ def make_handler(app):
                     return self.send_json({"docId": doc_id, "bytes": len(data)})
 
                 obj = self._json_body()
+                if path == "/api/heartbeat":
+                    cid = str(obj.get("clientId") or "")
+                    if obj.get("gone"):
+                        n = app.clients.gone(cid)
+                    else:
+                        n = app.clients.heartbeat(cid)
+                    return self.send_json({"ok": True, "clients": n})
+                if path == "/api/shutdown":
+                    started = app.request_shutdown()
+                    return self.send_json({"ok": True, "closing": started})
                 if path == "/api/settings":
                     store.put_settings(obj)
                     return self.send_json({})
@@ -301,21 +451,58 @@ def find_port(preferred=18765):
     raise RuntimeError("no free localhost port")
 
 
-def serve(store, port=0, open_browser=True):
+def _watchdog(app):
+    """Auto-exit when the last application page has gone (tab closed)."""
+    while not app._shutdown_started:
+        time.sleep(1.0)
+        try:
+            app.clients.prune()
+            if app.clients.should_autoshutdown():
+                app.store.log("no application page connected; shutting down")
+                app.request_shutdown()
+                return
+        except Exception:
+            pass
+
+
+def serve(store, port=0, open_browser=True, watchdog=True):
+    _claim_windows_job()
     app = App(store)
     server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app))
+    app._server = server
     actual = server.server_address[1]
     url = f"http://127.0.0.1:{actual}/"
+    runtime_file = Path(store.data_dir) / "server.json"
+    try:
+        runtime_file.write_text(json.dumps(
+            {"pid": os.getpid(), "port": actual, "url": url, "version": VERSION}),
+            encoding="utf-8")
+    except OSError:
+        pass
     store.log(f"listening on {url} dataDir={store.data_dir}")
     if open_browser:
         threading.Timer(0.4, lambda: webbrowser.open(url)).start()
+    if watchdog:
+        threading.Thread(target=_watchdog, args=(app,), daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        app._shutdown_started = True
+        try:
+            server.server_close()
+        except Exception:
+            pass
+        try:
+            store.close()
+        except Exception:
+            pass
+        try:
+            runtime_file.unlink(missing_ok=True)
+        except OSError:
+            pass
         store.log("server stopped")
-        server.server_close()
     return actual
 
 
@@ -571,6 +758,8 @@ def main(argv=None):
                         help="local-console recovery: set a new owner password and exit")
     parser.add_argument("--port", type=int, default=0, help="localhost port (0 = auto)")
     parser.add_argument("--no-browser", action="store_true", help="do not open the browser")
+    parser.add_argument("--no-autoshutdown", action="store_true",
+                        help="keep the server running after the last page closes (automation/testing)")
     parser.add_argument("--data-dir", default=None, help="override GovClaim Studio_Data location")
     args = parser.parse_args(argv)
 
@@ -593,7 +782,8 @@ def main(argv=None):
     print(f"GovClaim Studio {VERSION}")
     print(f"Data folder: {store.data_dir}")
     print(f"Open: http://127.0.0.1:{port}/  (close this window to stop)")
-    return 0 if serve(store, port=port, open_browser=not args.no_browser) else 1
+    return 0 if serve(store, port=port, open_browser=not args.no_browser,
+                        watchdog=not args.no_autoshutdown) else 1
 
 
 if __name__ == "__main__":

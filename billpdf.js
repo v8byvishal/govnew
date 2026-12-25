@@ -96,9 +96,38 @@
     }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
   }
 
+  /* Shared page geometry: the PDF renderer AND the on-screen live paper
+   * preview both use layoutFor(), so the preview is the exact geometry
+   * that will be written to the PDF. Unset margins reproduce the golden
+   * reference exactly (content x 12..199mm, top edge 44.2mm, content
+   * bottom limit 228mm on A4 portrait). All values in mm. */
+  function layoutFor(st, pageW, pageH) {
+    st = st || {};
+    var sx0 = pageW / 210, sy0 = pageH / 297;
+    function num(v) { return (v === null || v === undefined || v === '' || isNaN(+v)) ? null : +v; }
+    var left = num(st.left), right = num(st.right), top = num(st.top), bottom = num(st.bottom);
+    var L = left === null ? 12 * sx0 : left;
+    var Rr = right === null ? 199 * sx0 : pageW - right;
+    var TOP = top === null ? 44.2 * sy0 : top;
+    var BOTLIM = bottom === null ? 228 * sy0 : pageH - bottom;
+    L = Math.max(4, Math.min(L, pageW - 90));
+    Rr = Math.max(L + 70, Math.min(Rr, pageW - 4));
+    TOP = Math.max(6, Math.min(TOP, pageH - 70));
+    BOTLIM = Math.max(TOP + 40, Math.min(BOTLIM, pageH - 8));
+    var contentW = Rr - L;
+    var footerY = Math.min(BOTLIM + 0.58 * (pageH - BOTLIM), pageH - 4);
+    var scale = contentW / 187;
+    return {
+      L: L, Rr: Rr, TOP: TOP, BOTLIM: BOTLIM, footerY: footerY,
+      contentW: contentW, ux: scale, uy: sy0,
+      cols: [25.25, 85.08, 25.25, 14.02, 8.42, 28.98].map(function (x) { return x * scale; }),
+      annexCols: [110.33, 25.25, 14.02, 8.42, 28.98].map(function (x) { return x * scale; })
+    };
+  }
+
   function createPdf(input) {
     var R = input.R, CR = input.CR || {}, data = input.data, scheme = input.scheme, w = input.ward || 0;
-    var st = Object.assign({ paper: 'A4', orient: 'portrait', top: 12, right: 12, bottom: 12, left: 12, font: 11 }, input.settings || {});
+    var st = Object.assign({ paper: 'A4', orient: 'portrait', font: 11 }, input.settings || {});
     var breakupPos = st.breakupPos || input.breakupPos || 'page';
     var merge = !!input.merge;
     var manualMerges = input.manualMerges || (data && data.manualMerges) || {};
@@ -113,7 +142,6 @@
     if (typeof doc.autoTable !== 'function') throw new Error('PDF table plugin not loaded');
     try { doc.setProperties({ title: '', creator: '', producer: '' }); } catch (e) { /* metadata is optional */ }
     var pageW = doc.internal.pageSize.getWidth(), pageH = doc.internal.pageSize.getHeight();
-    var M = { top: +st.top || 12, right: +st.right || 12, bottom: +st.bottom || 12, left: +st.left || 12 };
     var fontName = 'helvetica';
     var needsUnicode = /[^\x00-\xFF]/.test(JSON.stringify(data || {}));
     if (needsUnicode && input.fonts && input.fonts.regular) {
@@ -181,8 +209,9 @@
      * thick divider, 6-column table (Package Code | Particular | Rate |
      * Qty | RS | Total Amt), thick divider + bordered TOTAL box,
      * italic amount-in-words, credit/signatory, footer at y=268. --- */
-    var sx = pageW / 210, sy = pageH / 297;
-    var L = 12 * sx, Rr = 199 * sx, TOP = 44.2 * sy, BOTLIM = 228 * sy;
+    var G = layoutFor(st, pageW, pageH);
+    var sx = G.ux, sy = pageH / 297;
+    var L = G.L, Rr = G.Rr, TOP = G.TOP, BOTLIM = G.BOTLIM;
     var y = TOP;
     var endY = function () { return BOTLIM; };
     function hline(yy, thick, x0, x1) {
@@ -321,7 +350,7 @@
     }
 
     var pages = doc.getNumberOfPages();
-    var footerBase = 268 * sy;
+    var footerBase = G.footerY;
     var ipRaw = String(p.ip || '');
     var ipRef = ipRaw.replace(/^([A-Za-z]+)(\d)/, '$1 $2');
     var billRaw = String(p.billRef || p.creditNo || p.bill || '');
@@ -374,5 +403,5 @@
     return { regular: await b64('/fonts/DejaVuSans.ttf'), bold: await b64('/fonts/DejaVuSans-Bold.ttf') };
   }
 
-  return { createPdf: createPdf, suggestFilename: suggestFilename, savePdf: savePdf, loadFonts: loadFonts, _money: money, _groupedMerge: groupedMerge, _cents: cents };
+  return { createPdf: createPdf, layoutFor: layoutFor, suggestFilename: suggestFilename, savePdf: savePdf, loadFonts: loadFonts, _money: money, _groupedMerge: groupedMerge, _cents: cents };
 });

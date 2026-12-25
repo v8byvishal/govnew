@@ -6,9 +6,9 @@
  "settings": {
   "paper": "A4",
   "orient": "portrait",
-  "top": 12,
-  "right": 12,
-  "bottom": 12,
+  "top": 44.2,
+  "right": 11,
+  "bottom": 69,
   "left": 12,
   "font": 11
  },

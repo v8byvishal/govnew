@@ -117,6 +117,14 @@ class Store:
             pass
 
     # -- database ---------------------------------------------------------
+    def close(self):
+        """Flush the WAL so no database file stays locked after exit."""
+        try:
+            with self.connect() as c:
+                c.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        except Exception:
+            pass
+
     @contextmanager
     def connect(self, path=None):
         con = sqlite3.connect(path or self.db_path, timeout=30)
