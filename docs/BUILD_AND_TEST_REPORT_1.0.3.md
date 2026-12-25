@@ -37,3 +37,13 @@ Windows EXE is built by GitHub Actions (`.github/workflows/build-windows.yml`,
 PyInstaller `GovClaimStudio.spec`); `tools/make_release.py` assembles
 `GovClaim-Studio-1.0.3-windows.zip` with data skeleton (workbooks seeded
 byte-identical, SHA-256 asserted) and `SHA256SUMS.txt`.
+
+## Published 1.0.3 release (measured)
+
+- ZIP `GovClaim-Studio-1.0.3-windows.zip`: 11,549,820 bytes,
+  SHA-256 `8e613bd043a4816291e03c36845c4b3c31aaa97f887d7b53c0d1daaee1f224e7`
+- EXE inside ZIP: 11,290,329 bytes,
+  SHA-256 `5d1babd6a2e354049e15c68a4beb689421e4de49453e1ced0799bd66afa4744b`
+- Download: https://github.com/v8byvishal/govnew/releases/tag/v1.0.3
+- CI: branch run 51751062163 success; tag run 51751260567 success
+  (regression tests, PyInstaller build, packaged selftest, smoke launch).
