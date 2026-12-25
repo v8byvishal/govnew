@@ -88,3 +88,11 @@ CGHS keeps its two separate annexures.
   sample PDF).
 - Full test suite + `--selftest`; packaged EXE via Windows CI
   (branch + tag, lifecycle smoke included).
+
+## Release v1.2.2
+
+- https://github.com/v8byvishal/govnew/releases/tag/v1.2.2
+- EXE: 11,405,044 bytes, SHA-256 `3bbdaf9593c8c9922899cf16993c1374089ee4ce0c0215ec934547fc6c37ee89`
+- ZIP: 11,666,018 bytes, SHA-256 `10aedcd882d6225a8bb0d6ee6617cf9247b201329468b561a3245fcba529f678`
+- Tag CI run 51800508629 passed (packaged EXE smoke + lifecycle).
+- Sample corrected Railway PDF + page renders: `docs/visual-regression-1.2.2/`.
