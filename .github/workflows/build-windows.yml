@@ -109,10 +109,14 @@ jobs:
               try { $r = Invoke-RestMethod "http://127.0.0.1:18767/api/health"; if ($r.ok) { $ok = $true; break } } catch {}
             }
             if (-not $ok) { throw "EXE not healthy for screenshots" }
-            & $edge --headless=new --disable-gpu --hide-scrollbars --window-size=1440,960 --virtual-time-budget=12000 "--screenshot=$PWD\screenshots\dashboard.png" "http://127.0.0.1:18767/#home" 2>$null
-            & $edge --headless=new --disable-gpu --hide-scrollbars --window-size=1440,960 --virtual-time-budget=12000 "--screenshot=$PWD\screenshots\new-bill.png" "http://127.0.0.1:18767/#new" 2>$null
-            & $edge --headless=new --disable-gpu --hide-scrollbars --window-size=1440,960 --virtual-time-budget=12000 "--screenshot=$PWD\screenshots\pdf-layout-preview.png" "http://127.0.0.1:18767/#set" 2>$null
-            Get-ChildItem screenshots\*.png | ForEach-Object { Write-Host "screenshot: $($_.Name) $($_.Length) bytes" }
+            $common = @("--headless=new", "--disable-gpu", "--no-sandbox", "--disable-dev-shm-usage", "--no-first-run", "--hide-scrollbars", "--window-size=1440,960", "--virtual-time-budget=15000")
+            foreach ($shot in @(@("dashboard.png", "#home"), @("new-bill.png", "#new"), @("pdf-layout-preview.png", "#set"))) {
+              $out = Join-Path $PWD ("screenshots\" + $shot[0])
+              Write-Host "Capturing $($shot[0]) from $($shot[1]) ..."
+              & $edge @common "--screenshot=$out" "http://127.0.0.1:18767/$($shot[1])"
+              if (Test-Path $out) { Write-Host "screenshot: $($shot[0]) $((Get-Item $out).Length) bytes" } else { Write-Host "WARNING: $($shot[0]) was not created" }
+            }
+            Get-ChildItem screenshots -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "shots dir: $($_.Name) $($_.Length) bytes" }
           } finally {
             taskkill /PID $p.Id /T /F 2>$null | Out-Null
           }
