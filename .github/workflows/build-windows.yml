@@ -100,6 +100,7 @@ jobs:
           $edge = @("$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe", "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
           if (-not $edge) { Write-Host "Edge not found; skipping screenshots"; exit 0 }
           New-Item -ItemType Directory -Force -Path screenshots | Out-Null
+          Start-Sleep -Seconds 5  # let the smoke-launched EXE tree fully release the database
           $exe = (Resolve-Path ".\dist\GovClaim Studio.exe").Path
           $p = Start-Process -FilePath $exe -ArgumentList "--no-browser", "--no-autoshutdown", "--port", "18767" -PassThru
           try {
@@ -109,7 +110,7 @@ jobs:
               try { $r = Invoke-RestMethod "http://127.0.0.1:18767/api/health"; if ($r.ok) { $ok = $true; break } } catch {}
             }
             if (-not $ok) { throw "EXE not healthy for screenshots" }
-            $common = @("--headless=new", "--disable-gpu", "--no-sandbox", "--disable-dev-shm-usage", "--no-first-run", "--hide-scrollbars", "--window-size=1440,960", "--virtual-time-budget=15000")
+            $common = @("--headless=new", "--disable-gpu", "--no-sandbox", "--disable-dev-shm-usage", "--no-first-run", "--hide-scrollbars", "--window-size=1440,960", "--virtual-time-budget=15000", "--user-data-dir=$PWD\edge-profile", "--timeout=30000")
             foreach ($shot in @(@("dashboard.png", "#home"), @("new-bill.png", "#new"), @("pdf-layout-preview.png", "#set"))) {
               $out = Join-Path $PWD ("screenshots\" + $shot[0])
               Write-Host "Capturing $($shot[0]) from $($shot[1]) ..."
@@ -150,6 +151,12 @@ jobs:
 
           1.1.0 adds the professional section layout (Dashboard, New Bill, Saved Bills, Pharmacy & Consumables, Rate Catalogue, Custom Codes, Smart Search, Data & Backup, PDF Layout Settings), a **live A4 paper preview** with draggable margins that uses the exact PDF layout engine, and a **reliable Exit Application** shutdown (server stops, database closes, port and application folder are released; closing the last browser tab also exits cleanly). Includes the full offline workflow (CGHS/Railway bills, bundled PDF.js, workbook rates), Saved Bills management with recycle bin, reference-format direct Save PDF with separate Pharmacy/Consumables breakups, Owner Admin custom codes, Smart Search local retrieval with evidence, and backup/restore. Verify any download with `SHA256SUMS.txt`. See USER_GUIDE.md inside the ZIP. Interface screenshots of the packaged EXE are attached.
           "@
+          $shotInfo = "Interface screenshots: none captured on this runner (see workflow log)."
+          if (Test-Path "screenshots") {
+            $pngs = Get-ChildItem "screenshots\*.png" -ErrorAction SilentlyContinue
+            if ($pngs) { $shotInfo = "Interface screenshots attached: " + (($pngs | ForEach-Object { "$($_.Name) ($($_.Length) bytes)" }) -join ", ") }
+          }
+          $notes = $notes + "`n`n$shotInfo"
           $assets = @($zip, "$exe", "release/SHA256SUMS.txt")
           if (Test-Path "screenshots") { $assets += Get-ChildItem "screenshots\*.png" | ForEach-Object { $_.FullName } }
           gh release create ${{ github.ref_name }} @assets --title "GovClaim Studio ${{ github.ref_name }}" --notes $notes
