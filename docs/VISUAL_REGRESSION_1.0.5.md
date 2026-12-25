@@ -68,3 +68,19 @@ different-rate medicines stay separate rows (none occur in golden).
   Codes, Owner Admin security, data folder and RAG unchanged. The PDF
   settings panel still controls paper/orientation/font size/breakup
   position; margins now follow the golden template.
+
+## Published 1.0.5 release (measured)
+
+- ZIP `GovClaim-Studio-1.0.5-windows.zip`: 11,551,815 bytes,
+  SHA-256 `b12033091ddcc1be34ae549c5d6f17b312926b5f50979724be59fdd6f48bb696`
+- EXE inside ZIP: 11,291,886 bytes,
+  SHA-256 `785d0cccfce5e75f2c98d0a9723ba18de25e9397ac324aff7268050ad5486d47`
+- Download: https://github.com/v8byvishal/govnew/releases/tag/v1.0.5
+- CI: branch run 51755036027 success; tag run 51755191168 success
+  (71 regression tests, PyInstaller build, packaged selftest, smoke launch).
+- Comparison assets: `compare_p1.png`, `compare_p2.png`,
+  `compare_total.png` and the generated
+  `GovClaim-Studio-visual-regression-bill-1.0.5.pdf` are in
+  `docs/visual-regression/` in this repo (release-asset upload host was
+  unreachable from the build sandbox; the same files are attached to
+  PR #1 discussion links in the repo).
