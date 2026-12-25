@@ -61,3 +61,11 @@ reference layout, data folder/backup, lifecycle.
   the small fixture, no CNSU100 text, correct total; CGHS twin shows
   both rows undiscounted; badges/filter and Smart Search flow intact.
 - Packaged EXE: Windows CI branch + tag (lifecycle smoke included).
+
+## Release v1.2.1
+
+- https://github.com/v8byvishal/govnew/releases/tag/v1.2.1
+- EXE: 11,404,255 bytes, SHA-256 `2a4af2774e969891a54abc0d7c968a35790be6ce9b4511e840115294ce9e1116`
+- ZIP: 11,664,541 bytes, SHA-256 `671553b9498d89bdc9242a4aac2e0d6ba28ab91ebc52d450afdc105829cbfdd3`
+- Tag CI run 51797230764 passed (packaged EXE smoke + lifecycle).
+- Sample Railway PDF + page renders: `docs/visual-regression-1.2.1/`.
