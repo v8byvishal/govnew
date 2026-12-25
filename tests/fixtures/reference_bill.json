@@ -1,0 +1,573 @@
+{
+ "label": "reference (reconstructed from stated totals)",
+ "scheme": "CGHS",
+ "ward": 0,
+ "merge": true,
+ "settings": {
+  "paper": "A4",
+  "orient": "portrait",
+  "top": 12,
+  "right": 12,
+  "bottom": 12,
+  "left": 12,
+  "font": 11
+ },
+ "data": {
+  "p": {
+   "bill": "33538",
+   "ip": "BPLIP44061",
+   "name": "Mr Santosh Kumar Sharma",
+   "date": "05/12/2026",
+   "age": "52Y/ 0M",
+   "sex": "Male",
+   "doa": "01/12/2026 10:00 AM",
+   "dod": "05/12/2026 12:00 PM"
+  },
+  "rows": [
+   {
+    "code": "CC001",
+    "qty": 5,
+    "f": 1
+   },
+   {
+    "code": "WC001",
+    "qty": 8,
+    "f": 1
+   },
+   {
+    "code": "CN002",
+    "qty": 3,
+    "f": 1
+   },
+   {
+    "code": "TMH352",
+    "qty": 1,
+    "f": 1
+   },
+   {
+    "code": "LB002",
+    "qty": 0.5,
+    "f": 1
+   },
+   {
+    "code": "LB213",
+    "qty": 5,
+    "f": 1
+   }
+  ],
+  "items": [
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 01",
+    "rate": 2000.0,
+    "qty": 0.4,
+    "amt": 800.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 01",
+    "rate": 2000.0,
+    "qty": 0.6,
+    "amt": 1200.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 02",
+    "rate": 2000.0,
+    "qty": 0.4,
+    "amt": 800.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 02",
+    "rate": 2000.0,
+    "qty": 0.6,
+    "amt": 1200.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 03",
+    "rate": 2000.0,
+    "qty": 0.4,
+    "amt": 800.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 03",
+    "rate": 2000.0,
+    "qty": 0.6,
+    "amt": 1200.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 04",
+    "rate": 2000.0,
+    "qty": 0.4,
+    "amt": 800.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 04",
+    "rate": 2000.0,
+    "qty": 0.6,
+    "amt": 1200.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 05",
+    "rate": 2000.0,
+    "qty": 0.4,
+    "amt": 800.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 05",
+    "rate": 2000.0,
+    "qty": 0.6,
+    "amt": 1200.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 06",
+    "rate": 2000.0,
+    "qty": 0.4,
+    "amt": 800.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 06",
+    "rate": 2000.0,
+    "qty": 0.6,
+    "amt": 1200.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 07",
+    "rate": 2000.0,
+    "qty": 0.4,
+    "amt": 800.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 07",
+    "rate": 2000.0,
+    "qty": 0.6,
+    "amt": 1200.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 08",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 09",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 10",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 11",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 12",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 13",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 14",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 15",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 16",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 17",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 18",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 19",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 20",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 21",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 22",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 23",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 24",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 25",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 26",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 27",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 28",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 29",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 30",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 31",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 32",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 33",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 34",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 35",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 36",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 37",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 38",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 39",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 40",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 41",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 42",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 43",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 44",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 45",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 46",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 47",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 48",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 49",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 50",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 51",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 52",
+    "rate": 2000.0,
+    "qty": 1,
+    "amt": 2000.0,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "PHARMACY ITEM 53",
+    "rate": 7802.08,
+    "qty": 1,
+    "amt": 7802.08,
+    "code": ""
+   },
+   {
+    "dept": "Radiology",
+    "name": "OTHER NO CODE ITEM",
+    "rate": 500,
+    "qty": 1,
+    "amt": 500,
+    "code": ""
+   }
+  ],
+  "ex": [],
+  "pp": [
+   {
+    "dept": "Patient Payable",
+    "name": "PP-SECRET-ITEM",
+    "rate": 999,
+    "qty": 1,
+    "amt": 999,
+    "code": "",
+    "pp": 1
+   }
+  ],
+  "off": {},
+  "hr": {},
+  "auto": true,
+  "sum": {},
+  "lines": [],
+  "docId": ""
+ },
+ "expected": {
+  "total": 193361.58,
+  "pharmacyTotal": 111802.08,
+  "mergedPharmacy": 53,
+  "rawPharmacy": 60
+ }
+}

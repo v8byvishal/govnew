@@ -1,0 +1,732 @@
+{
+ "label": "synthetic railway multi-page",
+ "scheme": "Railway",
+ "ward": 0,
+ "merge": true,
+ "settings": {
+  "paper": "A4",
+  "orient": "portrait",
+  "top": 12,
+  "right": 12,
+  "bottom": 12,
+  "left": 12,
+  "font": 11
+ },
+ "data": {
+  "p": {
+   "bill": "RAIL-9",
+   "ip": "RIP123",
+   "name": "Mr Longdescription Patient",
+   "date": "02/02/2026",
+   "age": "60Y/ 3M",
+   "sex": "Male",
+   "doa": "01/02/2026 08:00 AM",
+   "dod": "02/02/2026 10:00 AM"
+  },
+  "rows": [
+   {
+    "code": "WC001",
+    "qty": 4,
+    "f": 1
+   },
+   {
+    "code": "CN002",
+    "qty": 2,
+    "f": 1
+   },
+   {
+    "code": "CP026",
+    "qty": 1,
+    "f": 1
+   },
+   {
+    "code": "RT011",
+    "qty": 1,
+    "f": 1
+   },
+   {
+    "code": "CV019",
+    "qty": 1,
+    "f": 1
+   },
+   {
+    "code": "RT010",
+    "qty": 1,
+    "f": 1
+   }
+  ],
+  "items": [
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 01 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 02 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 03 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 04 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 05 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 06 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 07 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 08 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 09 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 10 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 11 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 12 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 13 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 14 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 15 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 16 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 17 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 18 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 19 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 20 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 21 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 22 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 23 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 24 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 25 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 26 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 27 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 28 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 29 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 30 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 31 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 32 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 33 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 34 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 35 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 36 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 37 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 38 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 39 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 40 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 41 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 42 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 43 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 44 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 45 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 46 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 47 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 48 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 49 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 50 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 51 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 52 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 53 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 54 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 55 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 56 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 57 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 58 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 59 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 60 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 61 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 62 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 63 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 64 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 65 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 66 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 67 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 68 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 69 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 70 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 71 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 72 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 73 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 74 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 75 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 76 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 77 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 78 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 79 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "RAILWAY PHARM ITEM 80 WITH A FAIRLY LONG DESCRIPTION FOR WRAPPING TEST",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   }
+  ],
+  "ex": [],
+  "pp": [
+   {
+    "dept": "Patient Payable",
+    "name": "PP-SECRET-ITEM",
+    "rate": 10,
+    "qty": 1,
+    "amt": 10,
+    "code": "",
+    "pp": 1
+   }
+  ],
+  "off": {},
+  "hr": {},
+  "auto": true,
+  "sum": {},
+  "lines": [],
+  "docId": ""
+ },
+ "expected": {
+  "total": 435925.0,
+  "pharmacyTotal": 8000.0,
+  "mergedPharmacy": 80,
+  "factors": {
+   "WC001": 1,
+   "CN002": 1,
+   "CP026": 1,
+   "RT011": 0.5,
+   "CV019": 0.25,
+   "RT010": 0.25
+  }
+ }
+}

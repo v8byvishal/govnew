@@ -1,0 +1,104 @@
+{
+ "label": "synthetic small (placement modes)",
+ "scheme": "CGHS",
+ "ward": 1,
+ "merge": true,
+ "settings": {
+  "paper": "A4",
+  "orient": "portrait",
+  "top": 12,
+  "right": 12,
+  "bottom": 12,
+  "left": 12,
+  "font": 11
+ },
+ "data": {
+  "p": {
+   "bill": "SYN-1",
+   "ip": "TESTIP99",
+   "name": "Mrs Test Pharmacist",
+   "date": "01/01/2026",
+   "age": "30Y/ 0M",
+   "sex": "Female",
+   "doa": "31/12/2025 09:00 AM",
+   "dod": "01/01/2026 11:00 AM"
+  },
+  "rows": [
+   {
+    "code": "CN001",
+    "qty": 2,
+    "f": 1
+   },
+   {
+    "code": "LB001",
+    "qty": 1,
+    "f": 1
+   }
+  ],
+  "items": [
+   {
+    "dept": "IP Pharmacy",
+    "name": "SMALL PHARM A",
+    "rate": 100,
+    "qty": 1,
+    "amt": 100,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "SMALL PHARM B",
+    "rate": 200,
+    "qty": 1,
+    "amt": 200,
+    "code": ""
+   },
+   {
+    "dept": "IP Pharmacy",
+    "name": "SMALL PHARM C",
+    "rate": 150,
+    "qty": 1,
+    "amt": 150,
+    "code": ""
+   },
+   {
+    "dept": "Ward Consumables",
+    "name": "SMALL CONS A",
+    "rate": 70,
+    "qty": 1,
+    "amt": 70,
+    "code": ""
+   },
+   {
+    "dept": "Ward Consumables",
+    "name": "SMALL CONS B",
+    "rate": 50,
+    "qty": 1,
+    "amt": 50,
+    "code": ""
+   }
+  ],
+  "ex": [],
+  "pp": [
+   {
+    "dept": "Patient Payable",
+    "name": "PP-SECRET-ITEM",
+    "rate": 10,
+    "qty": 1,
+    "amt": 10,
+    "code": "",
+    "pp": 1
+   }
+  ],
+  "off": {},
+  "hr": {},
+  "auto": true,
+  "sum": {},
+  "lines": [],
+  "docId": ""
+ },
+ "expected": {
+  "total": 1360.0,
+  "pharmacyTotal": 450.0,
+  "mergedPharmacy": 3
+ }
+}

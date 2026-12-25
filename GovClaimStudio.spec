@@ -5,8 +5,13 @@ import glob, os
 
 datas = [
     ("index.html", "."),
+    ("billpdf.js", "."),
     ("resources/pdf/pdf.min.js", "resources/pdf"),
     ("resources/pdf/pdf.worker.min.js", "resources/pdf"),
+    ("resources/pdfgen/jspdf.umd.min.js", "resources/pdfgen"),
+    ("resources/pdfgen/jspdf.plugin.autotable.min.js", "resources/pdfgen"),
+    ("resources/fonts/DejaVuSans.ttf", "resources/fonts"),
+    ("resources/fonts/DejaVuSans-Bold.ttf", "resources/fonts"),
     ("resources/rates.json", "resources"),
 ]
 for f in glob.glob("resources/RateCatalogues/*.xlsx"):

@@ -41,6 +41,20 @@ overwritten. Use Saved bills to reopen the latest revision of any bill.
 Closing the app never deletes data: everything lives in
 GovClaim Studio_Data next to the EXE.
 
+## Save PDF and Print
+
+- **Save PDF** (header): generates a real PDF offline inside the app and opens a Save As
+  dialog. It never opens the Print dialog, and generated PDFs contain no browser headers,
+  footers, URLs or app branding — only bill content and page numbers. Suggested filename:
+  `BPLIP/IP-ID_PATIENT_NAME_BILL-NUMBER_DD-MM-YYYY.pdf`, taken from the saved bill values
+  (user-editable in the Save As dialog).
+- **Print / PDF** (header): the browser print workflow for paper output.
+- Pharmacy breakups (and other annexures) are placed by **Breakup position** in Print
+  settings: *Separate page (default)*, *After main bill*, or *Immediately after the
+  DRGU100 row*. The choice is respected by both Save PDF and Print. Internal processing
+  counters (line counts / merge counts) stay on screen only and never appear on a printed
+  page or generated PDF. Patient Payable likewise stays on screen only.
+
 ## Print / PDF
 Print settings control paper, orientation, margins and font size.
 Annexure printing can be switched off there. Patient Payable content is

@@ -81,7 +81,7 @@ class FrontendInvariantTests(unittest.TestCase):
 
     def test_patient_payable_never_prints(self):
         # Kept internally, rendered with class 'x', and .x is hidden in print.
-        self.assertIn("tbl('Patient Payable (claim me nahi joda)',d.pp,'x')", self.html)
+        self.assertIn("annexTbl('Patient Payable (claim me nahi joda)',d.pp,'x')", self.html)
         self.assertIn("@media print{header,aside,#vw,.x{display:none!important}", self.html)
         self.assertIn("items:r.items.filter(i=>!i.pp),pp:r.items.filter(i=>i.pp)", self.html)
 

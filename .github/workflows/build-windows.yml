@@ -17,6 +17,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install pypdf (extract generated PDF text in tests)
+        run: python -m pip install "pypdf>=5"
       - name: Install PyInstaller (build machine only; not needed by end users)
         run: python -m pip install pyinstaller
       - name: Verify workbook rates against the embedded table
@@ -59,7 +64,7 @@ jobs:
         with:
           name: GovClaim-Studio-windows
           path: |
-            release/GovClaim-Studio-1.0.1-windows.zip
+            release/GovClaim-Studio-1.0.2-windows.zip
             release/SHA256SUMS.txt
       - name: Attach ZIP to GitHub Release (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
@@ -67,7 +72,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $zip = "release/GovClaim-Studio-1.0.1-windows.zip"
+          $zip = "release/GovClaim-Studio-1.0.2-windows.zip"
           $exe = "dist/GovClaim Studio.exe"
           $zipHash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
           $exeHash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
@@ -76,7 +81,7 @@ jobs:
 
           - Unzip, then double-click **GovClaim Studio.exe**. All data is stored in the sibling **GovClaim Studio_Data** folder (created on first run, preserved across updates).
           - GovClaim Studio.exe: $((Get-Item $exe).Length) bytes, SHA-256: $exeHash
-          - GovClaim-Studio-1.0.1-windows.zip: $((Get-Item $zip).Length) bytes, SHA-256: $zipHash
+          - GovClaim-Studio-1.0.2-windows.zip: $((Get-Item $zip).Length) bytes, SHA-256: $zipHash
 
           Includes the full offline workflow (CGHS/Railway bills, bundled PDF.js, workbook rates), Smart Search local retrieval with evidence, and backup/restore. Verify any download with `SHA256SUMS.txt`. See USER_GUIDE.md inside the ZIP.
           "@

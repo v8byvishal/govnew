@@ -26,7 +26,7 @@ from urllib.parse import urlparse, parse_qs, unquote
 from govclaim_store import DATA_DIR_NAME, Store
 from govclaim_rag import Rag
 
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 WORKBOOK_NAMES = ["Cghs_Rate_GENERAL_WARD.xlsx", "CGHS_SEMI_PRIVATE_WARD.xlsx",
                   "CGHS_PRIVATE_WARD.xlsx"]
 MAX_BODY = 64 * 1024 * 1024  # 64 MB hard cap for uploads
@@ -73,6 +73,11 @@ def make_handler(app):
     static_files = {
         "/pdf.min.js": root / "resources" / "pdf" / "pdf.min.js",
         "/pdf.worker.min.js": root / "resources" / "pdf" / "pdf.worker.min.js",
+        "/billpdf.js": root / "billpdf.js",
+        "/pdfgen/jspdf.umd.min.js": root / "resources" / "pdfgen" / "jspdf.umd.min.js",
+        "/pdfgen/jspdf.plugin.autotable.min.js": root / "resources" / "pdfgen" / "jspdf.plugin.autotable.min.js",
+        "/fonts/DejaVuSans.ttf": root / "resources" / "fonts" / "DejaVuSans.ttf",
+        "/fonts/DejaVuSans-Bold.ttf": root / "resources" / "fonts" / "DejaVuSans-Bold.ttf",
     }
 
     class Handler(BaseHTTPRequestHandler):
@@ -304,6 +309,13 @@ def selftest(data_dir):
               status == 200 and b"cdnjs" not in page and b"pdf.min.js" in page)
         status, worker = call("GET", "/pdf.worker.min.js")
         check("bundled PDF.js worker", status == 200 and len(worker) > 100000)
+        status, billpdf = call("GET", "/billpdf.js")
+        check("direct-PDF generator bundled (Save As, no print dialog)",
+              status == 200 and b"showSaveFilePicker" in billpdf and b"TOTAL AMOUNT" in billpdf)
+        for asset in ("/pdfgen/jspdf.umd.min.js", "/pdfgen/jspdf.plugin.autotable.min.js",
+                      "/fonts/DejaVuSans.ttf", "/fonts/DejaVuSans-Bold.ttf"):
+            status, data = call("GET", asset)
+            check(f"bundled asset served offline: {asset}", status == 200 and len(data) > 1000)
 
         status, _ = call_json("POST", "/api/settings", {"font": 11, "paper": "A4"})
         status, settings = call_json("GET", "/api/settings")
