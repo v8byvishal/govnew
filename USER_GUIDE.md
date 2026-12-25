@@ -57,11 +57,19 @@ folder together. The exact data-folder path is shown in the app under
      are processed together (see the **Pharmacy & Consumables** section
      with category badges and filter). Pharmacy and Consumables are
      combined into **one DRGU100 entry** (no separate CNSU100 row for
-     Railway): a single **10% discount applies to their combined gross**
-     and the main bill shows the combined note with Pharmacy Gross,
-     Consumables Gross, Combined Gross and the discount amount. The
-     separate annexures keep original source rates. CGHS is unchanged
-     (separate undiscounted DRGU100 and CNSU100, no discount).
+     Railway). In the Pharmacy & Consumables section you can set the
+     **Pharmacy Discount (%)** and **Consumables Discount (%)**
+     separately (both default to 10%); the settings are saved with the
+     bill. The printed bill shows only the discount percentage beside
+     DRGU100 (for example `Discount 10% Applied`, or `Discount Applied:
+     Pharmacy 10%, Consumables 5%`) — gross and discount amounts stay
+     visible in the app for internal review but are not printed.
+     Entries without an official package code appear as normal
+     main-bill rows with a blank Package Code (no separate Other Items
+     section), and Pharmacy + Consumables form one continuous
+     PHARMACY BREAKUP annexure with original source rates. CGHS is
+     unchanged (separate undiscounted DRGU100 and CNSU100, separate
+     annexures, no discount).
      Oxygen lines map to **CC002** hours (Full Day = 24, Half Day = 12,
      explicit hours unchanged); ventilator lines map to **CC003** at
      quantity 1 per event. Combined codes such as

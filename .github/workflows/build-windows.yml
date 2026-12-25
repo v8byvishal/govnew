@@ -129,7 +129,7 @@ jobs:
         with:
           name: GovClaim-Studio-windows
           path: |
-            release/GovClaim-Studio-1.2.1-windows.zip
+            release/GovClaim-Studio-1.2.2-windows.zip
             release/SHA256SUMS.txt
             screenshots/*.png
           if-no-files-found: warn
@@ -139,7 +139,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $zip = "release/GovClaim-Studio-1.2.1-windows.zip"
+          $zip = "release/GovClaim-Studio-1.2.2-windows.zip"
           $exe = "dist/GovClaim Studio.exe"
           $zipHash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
           $exeHash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
@@ -148,9 +148,9 @@ jobs:
 
           - Unzip, then double-click **GovClaim Studio.exe**. All data is stored in the sibling **GovClaim Studio_Data** folder (created on first run, preserved across updates).
           - GovClaim Studio.exe: $((Get-Item $exe).Length) bytes, SHA-256: $exeHash
-          - GovClaim-Studio-1.2.1-windows.zip: $((Get-Item $zip).Length) bytes, SHA-256: $zipHash
+          - GovClaim-Studio-1.2.2-windows.zip: $((Get-Item $zip).Length) bytes, SHA-256: $zipHash
 
-          1.2.1 adds Railway billing intelligence: Pharmacy and Consumables are processed together with internal category badges/filter, Pharmacy + Consumables combined into one DRGU100 entry with exactly one 10% discount on their combined gross (no separate CNSU100 row for Railway; gross/discount/net traceable in the main bill; all CGHS amounts unchanged), intelligent combined/irregular CGHS code extraction, CC002 oxygen hours (Full Day 24h / Half Day 12h) and CC003 ventilator single-unit recognition, and editable Smart Search suggestions (code, description, ward rate, quantity) with user-approved remembered mappings that never masquerade as official rates. It also keeps the 1.1.0 professional section layout, live A4 paper preview with draggable margins, and reliable Exit Application shutdown. Includes the full offline workflow (CGHS/Railway bills, bundled PDF.js, workbook rates), Saved Bills management with recycle bin, reference-format direct Save PDF with separate Pharmacy/Consumables breakups, Owner Admin custom codes, Smart Search local retrieval with evidence, and backup/restore. Verify any download with `SHA256SUMS.txt`. See USER_GUIDE.md inside the ZIP. Interface screenshots of the packaged EXE are attached.
+          1.2.2 is a Railway-only final-bill correction (CGHS completely unchanged): Pharmacy + Consumables remain combined into one DRGU100 entry (no CNSU100 row), but the discount is now user-controllable per category - editable Pharmacy Discount (%) and Consumables Discount (%) controls (default 10/10, saved with the bill, integer-cent half-up per category from original source amounts, applied exactly once including on reopen/revise). The printed bill no longer shows gross/discount rupee breakdowns: beside DRGU100 it shows only `Discount 10% Applied` (equal rates) or `Discount Applied: Pharmacy 10%, Consumables 5%` (different rates); gross and discount figures stay visible in the app for internal review only. Entries without an official package code now appear as normal main-bill rows with a blank Package Code (no separate OTHER ITEMS section; reference reconciliation 27,72,013.04 + 2,248.25 = 27,74,261.29 including amount-in-words). Pharmacy and Consumables form ONE continuous PHARMACY BREAKUP annexure (no separate CONSUMABLES BREAKUP heading or printed category badges; internal highlighting unchanged). CC002/CC003, code extraction, Smart Search, saved bills and data handling are unchanged. It also keeps the 1.1.0 professional section layout, live A4 paper preview with draggable margins, and reliable Exit Application shutdown. Includes the full offline workflow (CGHS/Railway bills, bundled PDF.js, workbook rates), Saved Bills management with recycle bin, reference-format direct Save PDF, Owner Admin custom codes, Smart Search local retrieval with evidence, and backup/restore. Verify any download with `SHA256SUMS.txt`. See USER_GUIDE.md inside the ZIP. Interface screenshots of the packaged EXE are attached.
           "@
           $shotInfo = "Interface screenshots: none captured on this runner (see workflow log)."
           if (Test-Path "screenshots") {

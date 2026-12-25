@@ -120,11 +120,19 @@ class RailwayUiInvariantTests(unittest.TestCase):
         self.assertIn('pharmListHtml', self.html)
 
     def test_railway_discount_ui(self):
+        # 1.2.2: separate editable Pharmacy/Consumables discount controls,
+        # saved with the bill; PDF prints only the % line beside DRGU100.
         self.assertIn('pharmMoney', self.html)
-        self.assertIn('Railway Discount 10% Applied', self.html)
-        self.assertIn('Combined Pharmacy &amp; Consumables', self.html)
+        self.assertIn('Pharmacy Discount (%)', self.html)
+        self.assertIn('Consumables Discount (%)', self.html)
+        self.assertIn('data-pharmdisc', self.html)
+        self.assertIn('data-consdisc', self.html)
+        self.assertIn('pharmDisc:10,consDisc:10', self.html)
+        self.assertIn('Internal review (not printed', self.html)
         self.assertIn('Including Consumables', self.html + self.pdf)
-        self.assertIn('railwayPharmCents', self.pdf)
+        self.assertIn('railwayCombinedCents', self.pdf)
+        self.assertIn('Discount Applied: Pharmacy', self.pdf)
+        self.assertNotIn('Combined Pharmacy & Consumables', self.pdf)
 
     def test_code_extraction_service(self):
         self.assertIn('/*CODEEXTRACT_START*/', self.html)

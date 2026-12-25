@@ -217,6 +217,24 @@ console.log('synthetic_merge_manual.pdf written');
   if (rc.grossC !== 221832239 || rc.discC !== 22183224 || rc.netC !== 199649015)
     throw new Error('combined screenshot amounts wrong: ' + JSON.stringify(rc));
   console.log('railway combined PDFs written (screenshot reconstruction verified)');
+  // 1.2.2: 19-page reference reconstruction — Other Items join the main
+  // bill (blank Package Code), single continuous PHARMACY BREAKUP, and
+  // adjustable per-category discount percentages saved with the bill.
+  const fx19 = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/synthetic_railway_19.json'), 'utf8'));
+  fs.writeFileSync(path.join(outDir, 'railway_19_page.pdf'), generate(fx19, 'page'));
+  const fx19cg = JSON.parse(JSON.stringify(fx19)); fx19cg.scheme = 'CGHS';
+  fs.writeFileSync(path.join(outDir, 'cghs_19_page.pdf'), generate(fx19cg, 'page'));
+  const asym = JSON.parse(JSON.stringify(rfx));
+  asym.data.pharmDisc = 10; asym.data.consDisc = 5;
+  fs.writeFileSync(path.join(outDir, 'railway_disc_asym.pdf'), generate(asym, 'page'));
+  const rcAsym = GovClaimPdf._railwayCombinedCents(211358804, 10473435, 10, 5);
+  if (rcAsym.netC !== 200172687 || rcAsym.consDiscC !== 523672)
+    throw new Error('asymmetric discount cents wrong: ' + JSON.stringify(rcAsym));
+  if (GovClaimPdf._railwayDiscDesc(rcAsym) !== 'Discount Applied: Pharmacy 10%, Consumables 5%')
+    throw new Error('asymmetric discount description wrong');
+  if (GovClaimPdf._railwayDiscDesc(GovClaimPdf._railwayCombinedCents(1, 1, 10, 10)) !== 'Discount 10% Applied')
+    throw new Error('equal discount description wrong');
+  console.log('railway 1.2.2 PDFs written (19-page reconstruction + asymmetric discounts verified)');
 }
 
 // --- medicine merge unit checks (1.0.4: different rates stay separate) --

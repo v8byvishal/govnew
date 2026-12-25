@@ -62,10 +62,37 @@
    * Derived from source items on every render, so saving/reopening a
    * bill can never apply the discount twice. Railway scheme only --
    * CGHS amounts are never touched by this helper. */
-  function railwayPharmCents(list) {
+  /* 1.2.2 (Railway only): Pharmacy and Consumables discounts are now
+   * separately controllable percentages stored with the bill
+   * (d.pharmDisc / d.consDisc, default 10 each). Each category net =
+   * gross - round-half-up(gross * pct / 100), in integer cents, from
+   * original undiscounted source amounts. Derived at render time, so
+   * save/reopen/revise/regenerate never re-applies a discount. */
+  function normPct(pct) {
+    var v = +pct;
+    if (!(v >= 0)) v = 10;
+    if (v > 100) v = 100;
+    return Math.round(v * 100) / 100;
+  }
+  function fmtPct(pct) { return String(+normPct(pct).toFixed(2)); }
+  function discCentsOf(grossC, pct) { return Math.floor(grossC * normPct(pct) / 100 + 0.5); }
+  function railwayPharmCents(list, pct) {
     var grossC = (list || []).reduce(function (n, i) { return n + cents(i.amt); }, 0);
-    var discC = Math.floor(grossC / 10 + 0.5);
+    var discC = discCentsOf(grossC, pct === undefined ? 10 : pct);
     return { grossC: grossC, discC: discC, netC: grossC - discC };
+  }
+  function railwayCombinedCents(pharmC, consC, pharmPct, consPct) {
+    var pd = discCentsOf(pharmC, pharmPct), cd = discCentsOf(consC, consPct);
+    return {
+      pharmGrossC: pharmC, consGrossC: consC, grossC: pharmC + consC,
+      pharmDiscC: pd, consDiscC: cd, discC: pd + cd,
+      netC: pharmC - pd + consC - cd,
+      pharmPct: normPct(pharmPct), consPct: normPct(consPct)
+    };
+  }
+  function railwayDiscDesc(rc) {
+    if (rc.pharmPct === rc.consPct) return 'Discount ' + fmtPct(rc.pharmPct) + '% Applied';
+    return 'Discount Applied: Pharmacy ' + fmtPct(rc.pharmPct) + '%, Consumables ' + fmtPct(rc.consPct) + '%';
   }
   function qtyUnits(v) { return Math.round((+v || 0) * 1e6); }
   function sourceRateCents(i) {
@@ -213,9 +240,9 @@
     var consGrossC = allItems.filter(input.isCn).reduce(function (n, i) { return n + cents(i.amt); }, 0);
     var railwayCombined = null;
     if (scheme === 'Railway' && (pharmGrossC || consGrossC)) {
-      railwayCombined = railwayPharmCents(allItems.filter(function (i) { return input.isPh(i) || input.isCn(i); }));
+      railwayCombined = railwayCombinedCents(pharmGrossC, consGrossC, d.pharmDisc, d.consDisc);
     }
-    [['DRGU100', railwayCombined ? 'IP Pharmacy / Drug Bill (Including Consumables \u2014 breakup attached)' : 'IP Pharmacy / Drug Bill (breakup attached)', input.isPh],
+    [['DRGU100', railwayCombined ? 'IP Pharmacy / Drug Bill (Including Consumables \u2014 breakup attached)\n' + railwayDiscDesc(railwayCombined) : 'IP Pharmacy / Drug Bill (breakup attached)', input.isPh],
      ['CNSU100', 'IP Consumables (breakup attached)', input.isCn]].forEach(function (cfg) {
       if (railwayCombined && cfg[0] === 'CNSU100') return; // combined into DRGU100
       var a;
@@ -227,6 +254,19 @@
       }
     });
     var otherItems = (d.items || []).filter(function (i) { return !i.code && !input.isAn(i) && i.dept !== 'Room Rent'; });
+    /* 1.2.2 (Railway only): unrecognized-code entries are normal
+     * main-bill rows with a BLANK Package Code (no code invented, source
+     * identifiers in descriptions stay plain text), included in the
+     * main total and amount-in-words exactly once. No OTHER ITEMS
+     * section for Railway. CGHS keeps the annexure exactly as before. */
+    if (scheme === 'Railway') {
+      otherItems.forEach(function (i) {
+        var amtC = cents(i.amt);
+        total += amtC / 100;
+        body.push(['', i.name, money(i.rate), qtyFmt(i.qty), 'RS', money(amtC / 100)]);
+      });
+    }
+    var otherAnnexItems = scheme === 'Railway' ? [] : otherItems;
 
     /* --- layout: exact reproduction of the hospital Final-Bill golden
      * reference (measured from BPLIP44061_MR._SANTOSH_KUMAR_SHARMA_33538_
@@ -295,7 +335,7 @@
       }));
       return doc.lastAutoTable.finalY;
     }
-    function annexTable(titleText, list, startY, headingAbove, isPharmacySection) {
+    function annexTable(titleText, list, startY, headingAbove, isPharmacySection, preMerged) {
       var hy = startY;
       if (headingAbove) {
         if (hy > endY() - 24 * sy) { doc.addPage(); hy = TOP; }
@@ -303,7 +343,7 @@
         doc.text(titleText, L, hy + 4.2 * sy);
         hy += 6 * sy;
       }
-      var merged = groupedMerge(list, merge, !!isPharmacySection, manualMerges);
+      var merged = preMerged || groupedMerge(list, merge, !!isPharmacySection, manualMerges);
       var rowsA = merged.map(function (i) { return [i.name, money(i.rate), qtyFmt(i.qty), 'RS', money(i.amt)]; });
       rowsA.push([{ content: 'Total', styles: { halign: 'right', fontStyle: 'bold' } }, '', '', '', money(list.reduce(function (n, i) { return n + cents(i.amt); }, 0) / 100)]);
       doc.autoTable(Object.assign({}, tableStyles, {
@@ -323,13 +363,24 @@
     }
     var pharmItems = allItems.filter(input.isPh);
     var consItems = allItems.filter(input.isCn);
+    /* 1.2.2 (Railway only): ONE continuous PHARMACY BREAKUP — pharmacy
+     * rows immediately followed by consumables rows in a single table
+     * (each category merged with its own previous rules; category
+     * identity stays in app source records, never printed). */
+    var railwayAnnex = scheme === 'Railway' && (pharmItems.length > 0 || consItems.length > 0);
+    function combinedAnnexList() { return pharmItems.concat(consItems); }
+    function combinedAnnexMerged() {
+      return groupedMerge(pharmItems, merge, true, manualMerges)
+        .concat(groupedMerge(consItems, merge, false, manualMerges));
+    }
     var otherDepts = groupOrder.filter(function (dept) { return !input.isPh({ dept: dept }) && !input.isCn({ dept: dept }); });
     var drguIdx = body.findIndex(function (r) { return r[0] === 'DRGU100'; });
     var inlinePharm = breakupPos === 'inline' && drguIdx >= 0 && pharmItems.length > 0;
 
     if (inlinePharm) {
       y = mainTable(body.slice(0, drguIdx + 1), y, true);
-      y = annexTable('PHARMACY BREAKUP', pharmItems, y + 3, true, true) + 3;
+      if (railwayAnnex) y = annexTable('PHARMACY BREAKUP', combinedAnnexList(), y + 3, true, true, combinedAnnexMerged()) + 3;
+      else y = annexTable('PHARMACY BREAKUP', pharmItems, y + 3, true, true) + 3;
       if (body.length > drguIdx + 1) y = mainTable(body.slice(drguIdx + 1), y + 2, false);
     } else {
       y = mainTable(body, y, true);
@@ -351,13 +402,8 @@
     doc.setFontSize(12 * sf);
     doc.text(money(total), Rr - 2.1 * sx, boxTop + 6.2 * sy, { align: 'right' });
     y = boxBot + 1.06 * sy;
-    if (railwayCombined && !(d.off || {}).DRGU100) {
-      doc.setFont(fontName, 'bold'); doc.setFontSize(8.6 * sf); doc.setTextColor(0, 0, 0);
-      doc.text('Combined Pharmacy & Consumables \u2014 Railway Discount 10% Applied', L, y + 4.4 * sy);
-      doc.setFont(fontName, 'normal'); doc.setFontSize(8.6 * sf);
-      doc.text('Pharmacy Gross ' + money(pharmGrossC / 100) + '  \u00b7  Consumables Gross ' + money(consGrossC / 100) + '  \u00b7  Combined Gross ' + money(railwayCombined.grossC / 100) + '  \u00b7  Railway Discount (10%) -' + money(railwayCombined.discC / 100), L, y + 9.4 * sy);
-      y += 10 * sy;
-    }
+    /* 1.2.2: no gross/discount breakdown is printed. The DRGU100 row
+     * description itself carries the concise discount-percentage line. */
     doc.setFont(fontName, 'italic'); doc.setFontSize(8.6 * sf);
     doc.text('In Words- ' + input.wordsFn(total), L, y + 4.4 * sy);
     y += 16.3 * sy;
@@ -372,15 +418,19 @@
     doc.text('Authorised Signatory', Rr, y + 3.3 * sy, { align: 'right' });
     y += 6 * sy;
 
-    var hasRestAnnex = consItems.length || otherDepts.length || otherItems.length || (!inlinePharm && pharmItems.length);
+    var hasRestAnnex = consItems.length || otherDepts.length || otherAnnexItems.length || (!inlinePharm && pharmItems.length);
     if (hasRestAnnex) {
       if (breakupPos === 'page' && !inlinePharm) { doc.addPage(); y = TOP; }
-      if (!inlinePharm && pharmItems.length) y = annexTable('PHARMACY BREAKUP', pharmItems, y + 3, true, true) + 4;
-      if (consItems.length) y = annexTable('CONSUMABLES BREAKUP', consItems, y + 6, true, false) + 4;
+      if (railwayAnnex) {
+        if (!inlinePharm) y = annexTable('PHARMACY BREAKUP', combinedAnnexList(), y + 3, true, true, combinedAnnexMerged()) + 4;
+      } else {
+        if (!inlinePharm && pharmItems.length) y = annexTable('PHARMACY BREAKUP', pharmItems, y + 3, true, true) + 4;
+        if (consItems.length) y = annexTable('CONSUMABLES BREAKUP', consItems, y + 6, true, false) + 4;
+      }
       otherDepts.forEach(function (dept) {
         y = annexTable(String(dept).toUpperCase(), annexGroups[dept], y + 6, true, false) + 4;
       });
-      if (otherItems.length) y = annexTable('OTHER ITEMS', otherItems, y + 6, true, false);
+      if (otherAnnexItems.length) y = annexTable('OTHER ITEMS', otherAnnexItems, y + 6, true, false);
     }
 
     var pages = doc.getNumberOfPages();
@@ -437,5 +487,5 @@
     return { regular: await b64('/fonts/DejaVuSans.ttf'), bold: await b64('/fonts/DejaVuSans-Bold.ttf') };
   }
 
-  return { createPdf: createPdf, layoutFor: layoutFor, _railwayPharmCents: railwayPharmCents, suggestFilename: suggestFilename, savePdf: savePdf, loadFonts: loadFonts, _money: money, _groupedMerge: groupedMerge, _cents: cents };
+  return { createPdf: createPdf, layoutFor: layoutFor, _railwayPharmCents: railwayPharmCents, _railwayCombinedCents: railwayCombinedCents, _railwayDiscDesc: railwayDiscDesc, suggestFilename: suggestFilename, savePdf: savePdf, loadFonts: loadFonts, _money: money, _groupedMerge: groupedMerge, _cents: cents };
 });

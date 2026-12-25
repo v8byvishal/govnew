@@ -28,7 +28,7 @@ from urllib.parse import urlparse, parse_qs, unquote
 from govclaim_store import DATA_DIR_NAME, Store
 from govclaim_rag import Rag
 
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 WORKBOOK_NAMES = ["Cghs_Rate_GENERAL_WARD.xlsx", "CGHS_SEMI_PRIVATE_WARD.xlsx",
                   "CGHS_PRIVATE_WARD.xlsx"]
 MAX_BODY = 64 * 1024 * 1024  # 64 MB hard cap for uploads
