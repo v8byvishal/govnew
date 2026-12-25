@@ -68,3 +68,23 @@ removing `server.json` and checkpointing the WAL. Saved bills,
 revisions, workbooks, settings, documents and backups are preserved;
 the install folder contains no open handles after exit, so it can be
 moved/deleted normally in File Explorer.
+
+## Release v1.1.0
+
+- https://github.com/v8byvishal/govnew/releases/tag/v1.1.0
+- EXE: 11,399,702 bytes, SHA-256 `e8787af7be700546483f34e03e7c21031fcc438c1d59e8cba893bf0161e0d186`
+- ZIP: 11,660,426 bytes, SHA-256 `312f14134c7b1d590495a4652abc44fe7d62a30f61a4774c8fd50e4853947aeb`
+- Tag CI run 51768288924 passed every step, including the packaged-EXE
+  lifecycle verification (heartbeat → shutdown → process exit → port
+  released → restart healthy).
+- Interface screenshots: the CI capture step (headless Chrome/Edge
+  against the packaged EXE) is best-effort and produced no files on
+  this runner despite several configurations; the release notes state
+  this honestly. The preview/UI were instead runtime-verified in a
+  DOM (26 checks: every section renders, A4 sheet + printable area +
+  4 drag handles + annexure sheet present, numeric and drag margin
+  changes update state/labels, reset restores golden margins,
+  landscape swap) and the preview↔PDF geometry match is asserted
+  numerically in the test suite (layoutFor unit checks + printed
+  position checks). Open the packaged EXE → PDF Layout Settings to
+  see the live sheet.
