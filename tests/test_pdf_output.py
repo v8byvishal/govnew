@@ -268,22 +268,24 @@ class PdfOutputTests(unittest.TestCase):
         self.assertIn("0.25", joined)       # ... and its quantity
         self.assertIn("781.25", joined)     # ... and amount (once)
         # positional proof: no text in the Package Code column on those rows
-        import fitz
-        doc = fitz.open(str(self.out / "railway_19_page.pdf"))
+        # (pypdf visitor positions; CI test env has pypdf, not PyMuPDF)
         col_right_pt = (12 + 25.25) * 72 / 25.4
-        for marker in ("TRACHEOSTOMY", "DOPPLER", "WET"):
-            found = False
-            for page in doc:
-                words = page.get_text("words")
-                hits = [w for w in words if w[4] == marker]
-                if hits:
-                    found = True
-                    y0 = hits[0][1]
-                    leftovers = [w[4] for w in words
-                                 if abs(w[1] - y0) < 3 and w[2] < col_right_pt]
-                    self.assertEqual(leftovers, [], marker)
-                    self.assertGreater(hits[0][0], col_right_pt)
-            self.assertTrue(found, marker)
+        frags = []
+        def _vis(text, cm, tm, font_dict, font_size):
+            if text.strip():
+                frags.append((text.strip(),
+                              tm[4] * cm[0] + tm[5] * cm[2] + cm[4],
+                              tm[4] * cm[1] + tm[5] * cm[3] + cm[5]))
+        for page in PdfReader(str(self.out / "railway_19_page.pdf")).pages:
+            page.extract_text(visitor_text=_vis)
+        for marker in ("TRACHEOSTOMY", "DOPPLER", "WET MOUNT"):
+            hits = [f for f in frags if marker in f[0]]
+            self.assertTrue(hits, marker)
+            y0 = hits[0][2]
+            self.assertGreater(hits[0][1], col_right_pt - 2, marker)
+            leftovers = [f[0] for f in frags
+                         if abs(f[2] - y0) < 4 and f[1] < col_right_pt - 2]
+            self.assertEqual(leftovers, [], marker)
         # CGHS twin of the identical data: Other Items stay an annexure,
         # main total excludes them, both breakup headings remain.
         cg = self.joined("cghs_19_page")
