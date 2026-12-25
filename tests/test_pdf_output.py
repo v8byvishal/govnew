@@ -174,28 +174,54 @@ class PdfOutputTests(unittest.TestCase):
                     if abs(f[2] - code_frag[2]) < 4 and f[1] > code_frag[1] + 30]
         return same_row
 
-    def test_railway_pharmacy_discount_net_in_drgu100(self):
-        # 1.2.0: Railway DRGU100 carries pharmacy NET after exactly 10%.
+    def test_railway_combined_single_drgu100(self):
+        # 1.2.1: Railway combines Pharmacy+Consumables into ONE DRGU100
+        # (10% once on combined gross 12,500 -> net 11,250). No CNSU100 row.
         row = self._row_amount("railway_pharm_page", "DRGU100")
-        self.assertIn("9,000.00", row)
+        self.assertIn("11,250.00", row)
         joined = self.joined("railway_pharm_page")
-        self.assertIn("Pharmacy Gross Total", joined)
-        self.assertIn("Less: Railway Pharmacy Discount (10%)", joined)
-        self.assertIn("Net Payable (amount in DRGU100)", joined)
-        self.assertIn("-1,000.00", joined.replace("−", "-").replace("−", "-"))
-        # original source item rates preserved in the annexure
+        self.assertNotIn("CNSU100", joined)
+        self.assertIn("Including Consumables", joined)
+        self.assertIn("Combined Pharmacy & Consumables", joined)
+        self.assertIn("Railway Discount 10% Applied", joined)
+        self.assertIn("Combined Gross 12,500.00", joined)
+        self.assertIn("Railway Discount (10%) -1,250.00", joined)
+        # annexures keep original source totals, undiscounted item rates
+        self.assertIn("Total 10,000.00", joined)
+        self.assertIn("Total 2,500.00", joined)
         self.assertIn("MED A", joined)
-        self.assertIn("5,000.00", joined)
-
-    def test_railway_consumables_undiscounted(self):
-        row = self._row_amount("railway_pharm_page", "CNSU100")
-        self.assertIn("2,500.00", row)
+        self.assertIn("CONS A", joined)
 
     def test_railway_reopen_no_double_discount(self):
         # Saved/reopened bill data (JSON round-trip) regenerates identically.
         row = self._row_amount("railway_pharm_reopened", "DRGU100")
-        self.assertIn("9,000.00", row)
-        self.assertNotIn("8,100.00", self.joined("railway_pharm_reopened"))
+        self.assertIn("11,250.00", row)
+        self.assertNotIn("10,125.00", self.joined("railway_pharm_reopened"))
+
+    def test_screenshot_reconstruction_combined_amounts(self):
+        # Screenshot showed DRGU100 19,02,229.24 (pharmacy-only net under
+        # 1.2.0) + CNSU100 1,04,734.35. Reconstructed grosses: pharmacy
+        # 21,13,588.04 + consumables 1,04,734.35 = combined 22,18,322.39;
+        # one 10% discount (2,21,832.24) -> single DRGU100 19,96,490.15.
+        row = self._row_amount("railway_combined_page", "DRGU100")
+        self.assertIn("19,96,490.15", row)
+        joined = self.joined("railway_combined_page")
+        self.assertNotIn("CNSU100", joined)
+        self.assertIn("Pharmacy Gross 21,13,588.04", joined)
+        self.assertIn("Consumables Gross 1,04,734.35", joined)
+        self.assertIn("Combined Gross 22,18,322.39", joined)
+        self.assertIn("Railway Discount (10%) -2,21,832.24", joined)
+        self.assertIn("19,96,840.15", joined)  # total incl. CN001 350.00
+        self.assertIn("Total 21,13,588.04", joined)   # pharmacy annexure gross
+        self.assertIn("Total 1,04,734.35", joined)    # consumables annexure gross
+
+    def test_screenshot_amounts_cghs_twin_unchanged(self):
+        # Same source data under CGHS: separate undiscounted rows, no note.
+        joined = self.joined("cghs_combined_page")
+        self.assertIn("21,13,588.04", joined)
+        self.assertIn("1,04,734.35", joined)
+        self.assertNotIn("Combined Pharmacy & Consumables", joined)
+        self.assertNotIn("Railway Discount", joined)
 
     def test_cghs_no_pharmacy_discount(self):
         # Identical inputs under CGHS: gross amount, no discount anywhere.
@@ -204,6 +230,9 @@ class PdfOutputTests(unittest.TestCase):
         joined = self.joined("cghs_pharm_page")
         self.assertNotIn("Railway Pharmacy Discount", joined)
         self.assertNotIn("Pharmacy Gross Total", joined)
+        self.assertNotIn("Combined Pharmacy & Consumables", joined)
+        cons_row = self._row_amount("cghs_pharm_page", "CNSU100")
+        self.assertIn("2,500.00", cons_row)  # CGHS keeps separate CNSU100
 
     def test_small_page_mode_and_no_double_count(self):
         text = self.joined("synthetic_small_page")

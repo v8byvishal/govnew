@@ -208,6 +208,15 @@ console.log('synthetic_merge_manual.pdf written');
   const cfx = JSON.parse(JSON.stringify(rfx)); cfx.scheme = 'CGHS';
   fs.writeFileSync(path.join(outDir, 'cghs_pharm_page.pdf'), generate(cfx, 'page'));
   console.log('railway discount PDFs written');
+  // 1.2.1 combined fixture (screenshot reconstruction amounts)
+  const combFx = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/synthetic_railway_combined.json'), 'utf8'));
+  fs.writeFileSync(path.join(outDir, 'railway_combined_page.pdf'), generate(combFx, 'page'));
+  const combCg = JSON.parse(JSON.stringify(combFx)); combCg.scheme = 'CGHS';
+  fs.writeFileSync(path.join(outDir, 'cghs_combined_page.pdf'), generate(combCg, 'page'));
+  const rc = GovClaimPdf._railwayPharmCents([{ amt: 1113588.04 }, { amt: 1000000 }, { amt: 104734.35 }]);
+  if (rc.grossC !== 221832239 || rc.discC !== 22183224 || rc.netC !== 199649015)
+    throw new Error('combined screenshot amounts wrong: ' + JSON.stringify(rc));
+  console.log('railway combined PDFs written (screenshot reconstruction verified)');
 }
 
 // --- medicine merge unit checks (1.0.4: different rates stay separate) --

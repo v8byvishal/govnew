@@ -121,8 +121,9 @@ class RailwayUiInvariantTests(unittest.TestCase):
 
     def test_railway_discount_ui(self):
         self.assertIn('pharmMoney', self.html)
-        self.assertIn('Railway Pharmacy Discount (10%)', self.html)
-        self.assertIn('Pharmacy Gross', self.html)
+        self.assertIn('Railway Discount 10% Applied', self.html)
+        self.assertIn('Combined Pharmacy &amp; Consumables', self.html)
+        self.assertIn('Including Consumables', self.html + self.pdf)
         self.assertIn('railwayPharmCents', self.pdf)
 
     def test_code_extraction_service(self):
@@ -145,9 +146,11 @@ class RailwayUiInvariantTests(unittest.TestCase):
             self.assertNotIn(token, (ROOT / "govclaim_rag.py").read_text(encoding="utf-8"))
 
     def test_cghs_protection_in_code(self):
-        # discount helpers must be gated on the Railway scheme in both engines
-        self.assertIn("scheme === 'Railway' && cfg[0] === 'DRGU100'", self.pdf)
-        self.assertIn("s=='Railway'?Math.floor(gc/10+0.5):0", self.html.replace(" ", ""))
+        # discount helpers must be gated on the Railway scheme in both engines;
+        # CNSU100 suppression must be Railway-only (combined entry)
+        self.assertIn("scheme === 'Railway' && (pharmGrossC || consGrossC)", self.pdf)
+        self.assertIn("cfg[0] === 'CNSU100') return", self.pdf)
+        self.assertIn("s=='Railway'&&c=='CNSU100')continue", self.html.replace(" ", ""))
 
 
 if __name__ == "__main__":

@@ -202,14 +202,25 @@
       if (!annexGroups[i.dept]) { annexGroups[i.dept] = []; groupOrder.push(i.dept); }
       annexGroups[i.dept].push(i);
     });
-    [['DRGU100', 'IP Pharmacy / Drug Bill (breakup attached)', input.isPh],
+    /* 1.2.1 correction (Railway only): Pharmacy + Consumables are
+     * combined into ONE DRGU100 entry. The 10% Railway discount applies
+     * once to the combined gross (pharmacy + consumables, both at
+     * original undiscounted source amounts); there is no separate
+     * CNSU100 row in a Railway main bill. CGHS keeps DRGU100/CNSU100
+     * exactly as before. Derived from source items every render, so
+     * reopening/revising never re-applies the discount. */
+    var pharmGrossC = allItems.filter(input.isPh).reduce(function (n, i) { return n + cents(i.amt); }, 0);
+    var consGrossC = allItems.filter(input.isCn).reduce(function (n, i) { return n + cents(i.amt); }, 0);
+    var railwayCombined = null;
+    if (scheme === 'Railway' && (pharmGrossC || consGrossC)) {
+      railwayCombined = railwayPharmCents(allItems.filter(function (i) { return input.isPh(i) || input.isCn(i); }));
+    }
+    [['DRGU100', railwayCombined ? 'IP Pharmacy / Drug Bill (Including Consumables \u2014 breakup attached)' : 'IP Pharmacy / Drug Bill (breakup attached)', input.isPh],
      ['CNSU100', 'IP Consumables (breakup attached)', input.isCn]].forEach(function (cfg) {
-      var a = allItems.filter(cfg[2]).reduce(function (n, i) { return n + i.amt; }, 0);
-      if (scheme === 'Railway' && cfg[0] === 'DRGU100' && a) {
-        // DRGU100 carries the pharmacy NET after the Railway-only 10%
-        // discount; item-level source rates in the annexure stay intact.
-        a = railwayPharmCents(allItems.filter(cfg[2])).netC / 100;
-      }
+      if (railwayCombined && cfg[0] === 'CNSU100') return; // combined into DRGU100
+      var a;
+      if (railwayCombined && cfg[0] === 'DRGU100') a = railwayCombined.netC / 100;
+      else a = allItems.filter(cfg[2]).reduce(function (n, i) { return n + i.amt; }, 0);
       if (a && !(d.off || {})[cfg[0]]) {
         total += a;
         body.push([cfg[0], cfg[1], money(a), '1', 'RS', money(a)]);
@@ -294,14 +305,7 @@
       }
       var merged = groupedMerge(list, merge, !!isPharmacySection, manualMerges);
       var rowsA = merged.map(function (i) { return [i.name, money(i.rate), qtyFmt(i.qty), 'RS', money(i.amt)]; });
-      if (scheme === 'Railway' && isPharmacySection) {
-        var rp = railwayPharmCents(list);
-        rowsA.push([{ content: 'Pharmacy Gross Total', styles: { halign: 'right', fontStyle: 'bold' } }, '', '', '', money(rp.grossC / 100)]);
-        rowsA.push([{ content: 'Less: Railway Pharmacy Discount (10%)', styles: { halign: 'right' } }, '', '', '', '-' + money(rp.discC / 100)]);
-        rowsA.push([{ content: 'Net Payable (amount in DRGU100)', styles: { halign: 'right', fontStyle: 'bold' } }, '', '', '', money(rp.netC / 100)]);
-      } else {
-        rowsA.push([{ content: 'Total', styles: { halign: 'right', fontStyle: 'bold' } }, '', '', '', money(list.reduce(function (n, i) { return n + cents(i.amt); }, 0) / 100)]);
-      }
+      rowsA.push([{ content: 'Total', styles: { halign: 'right', fontStyle: 'bold' } }, '', '', '', money(list.reduce(function (n, i) { return n + cents(i.amt); }, 0) / 100)]);
       doc.autoTable(Object.assign({}, tableStyles, {
         margin: tblMargin,
         startY: hy,
@@ -347,6 +351,13 @@
     doc.setFontSize(12 * sf);
     doc.text(money(total), Rr - 2.1 * sx, boxTop + 6.2 * sy, { align: 'right' });
     y = boxBot + 1.06 * sy;
+    if (railwayCombined && !(d.off || {}).DRGU100) {
+      doc.setFont(fontName, 'bold'); doc.setFontSize(8.6 * sf); doc.setTextColor(0, 0, 0);
+      doc.text('Combined Pharmacy & Consumables \u2014 Railway Discount 10% Applied', L, y + 4.4 * sy);
+      doc.setFont(fontName, 'normal'); doc.setFontSize(8.6 * sf);
+      doc.text('Pharmacy Gross ' + money(pharmGrossC / 100) + '  \u00b7  Consumables Gross ' + money(consGrossC / 100) + '  \u00b7  Combined Gross ' + money(railwayCombined.grossC / 100) + '  \u00b7  Railway Discount (10%) -' + money(railwayCombined.discC / 100), L, y + 9.4 * sy);
+      y += 10 * sy;
+    }
     doc.setFont(fontName, 'italic'); doc.setFontSize(8.6 * sf);
     doc.text('In Words- ' + input.wordsFn(total), L, y + 4.4 * sy);
     y += 16.3 * sy;
