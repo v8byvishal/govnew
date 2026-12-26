@@ -75,20 +75,25 @@ folder together. The exact data-folder path is shown in the app under
      quantity 1 per event. Combined codes such as
      `CGHS-LB068+LB075+LB126-2025` are extracted as separate codes.
    - *CGHS:* paste the portal table in the CGHS portal paste panel and
-     choose **Parse & Preview**: every portal row is validated and
-     shown with imported/review/rejected counts, then **Add N Rows to
-     Bill** imports them exactly as pasted (Procedure Cost as Rate,
-     portal Quantity, Adjustment Factor column, portal Final Total
-     Amount — never re-adjusted or re-priced, repeated codes kept as
-     separate rows in source order). Tab-separated pastes, browser
-     copies (including `₹ 1,500.00` with a spaced rupee sign), Indian
-     number formatting (`5,96,177.65`), serial numbers like `1.` and
-     optional/repeated headers are all handled. A portal code that is
-     not in the workbook (for example DRGU100 or CNSU100) still imports
-     with its portal values untouched and is flagged *Portal Source —
-     Catalogue Match Unverified* for your review. Or add codes manually
-     with **Code + Qty** (official workbook rates). The Patient Details
-     panel stays visible on the left while you scroll the bill.
+     choose **Load into Bill**: valid rows go straight into the main
+     bill (Procedure Cost as Rate, portal Quantity, Adjustment Factor
+     column, portal Final Total Amount — never re-adjusted or
+     re-priced; repeated codes stay separate). The bill is ordered
+     CC001 (ICU), WC001 (Ward Charges), CN002 (Consultation) first,
+     then 100%, 50% and 25% adjustment groups, identical on screen and
+     in the PDF. Tab-separated pastes, browser copies (including
+     `₹ 1,500.00` with a spaced rupee sign), Indian formatting
+     (`5,96,177.65`), serials like `1.` and optional headers are
+     handled; any row that cannot be loaded is named in a short
+     warning. A portal code not in the workbook (DRGU100, CNSU100)
+     still loads with its portal values, flagged for review. Portal
+     rows can be corrected directly in the bill: edit **Package Code**
+     (description refreshes from the catalogue when the code matches;
+     portal rate/adjustment stay unchanged) or **Qty** (amount =
+     Procedure Cost × new Qty × Adjustment Factor); **Undo correction**
+     on the row restores the imported portal values. Or add codes
+     manually with **Code + Qty** (official workbook rates). The
+     Patient Details panel stays visible while you scroll the bill.
 5. Check the flagged lines: red hospital-rate differences, edited rows
    (blue, with the previous value shown), and the *milaan*
    reconciliation against hospital department totals.

@@ -238,7 +238,7 @@ console.log('synthetic_merge_manual.pdf written');
   // 1.3.0 CGHS portal paste: parser fidelity (verbatim sample rows,
   // space-separated variant, second batch, 65-row stress, rejection).
   const portalSrc = html.slice(html.indexOf('/*PORTALPARSE_START*/'), html.indexOf('/*PORTALPARSE_END*/'));
-  const PP = new Function(portalSrc + '; return { parsePortalPaste, parsePortalMoney, parsePortalAdj, parsePortalQty, fmtAdjPct, portalTotalOf, portalAdjOf };')();
+  const PP = new Function(portalSrc + '; return { parsePortalPaste, parsePortalMoney, parsePortalAdj, parsePortalQty, fmtAdjPct, portalTotalOf, portalAdjOf, sortCghsPortalRows };')();
   const HDR = 'No.\tPackage Code\tPackage Type\tProcedure Cost\tStratification Cost\tQuantity\tPackage Cost\tAdj Factor\tTotal Amount';
   const sample = [HDR,
     '1\tCC001\tMedical\t\u20b95,400.00\tNot Available\t7\t\u20b937,800.00\t100%\t\u20b937,800.00',
@@ -291,6 +291,12 @@ console.log('synthetic_merge_manual.pdf written');
   const fx65 = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/synthetic_cghs_portal65.json'), 'utf8'));
   fs.writeFileSync(path.join(outDir, 'cghs_portal65_page.pdf'), generate(fx65, 'page'));
   console.log('cghs portal adversarial + 65-row bill PDF verified');
+  const fx24 = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/synthetic_cghs_portal24.json'), 'utf8'));
+  const ord24 = PP.sortCghsPortalRows(fx24.data.rows).map(r => r.code).join(',');
+  const exp24 = 'CC001,CC001,WC001,CN002,RP001,LB042,DRGU100,RI066,LB068,CNSU100,CN001,LB012,LB017,DRGU100,RI066,CC011,RI070,LB068,CC011,RP001,GP009,CC011,GP009,LB042';
+  if (ord24 !== exp24) throw new Error('portal24 order mismatch: ' + ord24);
+  fs.writeFileSync(path.join(outDir, 'cghs_portal24_page.pdf'), generate(fx24, 'page'));
+  console.log('cghs portal24 ordering (CC001/WC001/CN002 pins + adj groups) verified');
 }
 
 // --- medicine merge unit checks (1.0.4: different rates stay separate) --

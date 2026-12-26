@@ -137,10 +137,13 @@ class RailwayUiInvariantTests(unittest.TestCase):
     def test_cghs_portal_paste_ui(self):
         # 1.3.0 CGHS-only portal paste: header-aware parser, preview with
         # counts, explicit confirm; PDF shows Adj% and portal totals.
-        for needle in ('parsePortalPaste', 'PORTALPARSE_START', 'portalPreviewHtml',
-                       'id="portalAdd"', 'Parse &amp; Preview', 'Rows needing review',
-                       'Imported rows:', "portalMode=s=='CGHS'"):
+        for needle in ('parsePortalPaste', 'PORTALPARSE_START', 'Load into Bill',
+                       'sortCghsPortalRows', 'portalEditApply', 'data-pundo',
+                       "portalMode=s=='CGHS'"):
             self.assertIn(needle, self.html)
+        self.assertNotIn('portalPreviewHtml', self.html)
+        self.assertNotIn('id="portalAdd"', self.html)
+        self.assertNotIn('Parse &amp; Preview', self.html)
         self.assertIn("portalMode ? { content: 'ADJ%'", self.pdf)
         self.assertIn("portalTotalOf(r.portal)", self.pdf)
         self.assertIn('source_serial_number', self.html)

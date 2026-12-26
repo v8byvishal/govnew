@@ -13,5 +13,5 @@ echo --- Running built-in verification on the packaged EXE ---
 "dist\GovClaim Studio.exe" --selftest || exit /b 1
 python tools\make_release.py || exit /b 1
 echo.
-echo DONE: release\GovClaim-Studio-1.4.0-windows.zip  (EXE + GovClaim Studio_Data skeleton with the three ward workbooks seeded + guides + checksums)
+echo DONE: release\GovClaim-Studio-1.5.0-windows.zip  (EXE + GovClaim Studio_Data skeleton with the three ward workbooks seeded + guides + checksums)
 endlocal

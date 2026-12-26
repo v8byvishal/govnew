@@ -343,6 +343,24 @@ class PdfOutputTests(unittest.TestCase):
         small = self.joined("cghs_portal_page")  # row 2 is legacy camelCase
         self.assertIn("79,132.50", small)
 
+    def test_cghs_portal24_priority_order_and_total(self):
+        # 1.5.0: scrambled portal paste (RP001 first, WC001 near the
+        # end) must print CC001, WC001, CN002, then 100%, 50%, 25%.
+        joined = self.joined("cghs_portal24_page")
+        def pos(s):
+            i = joined.find(s)
+            self.assertGreaterEqual(i, 0, s)
+            return i
+        self.assertLess(pos("CC001"), pos("WC001"))
+        self.assertLess(pos("WC001"), pos("CN002"))
+        self.assertLess(pos("CN002"), pos("RP001"))       # 100% group
+        self.assertLess(pos("2,588.00"), pos("2,250.00"))  # last 100% < first 50%
+        self.assertLess(pos("500.00"), pos("157.50"))      # last 50% < first 25%
+        self.assertEqual(joined.count("CC011"), 3)
+        self.assertIn("7,27,156.65", joined)
+        self.assertIn("Seven Lakh Twenty Seven Thousand One Hundred "
+                      "Fifty Six Rupees and Sixty Five Paise Only", joined)
+
     def test_small_page_mode_and_no_double_count(self):
         text = self.joined("synthetic_small_page")
         self.assertIn("1,360.00", text)
@@ -538,7 +556,7 @@ class PrintPathInvariantTests(unittest.TestCase):
         self.assertIn("UI.pdfGenerating", self.html)
         self.assertIn("PDF generation failed. Please check the application logs.", self.html)
         self.assertIn("Bill saved successfully (revision ${j.rev}).", self.html)
-        self.assertIn("Rows to Bill", self.html)
+        self.assertIn("Load into Bill", self.html)
         self.assertIn("Rebuild search index", self.html)
         for tok in ("nahi bana", "ho gaya", "ban raha", "karein", "banayein", "dabayein",
                     "ke baad", "Dhundein", "jodein", "Padh raha", "galat hai", "dobara",

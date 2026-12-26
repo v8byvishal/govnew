@@ -1,0 +1,21 @@
+# GovClaim Studio 1.5.0 — Direct Portal Import, Inline Corrections, Priority Ordering
+
+Released 2026-12-26. CGHS-only; Railway behaviour is unchanged.
+
+## What changed
+1. **Direct Load into Bill (preview workflow removed).** Paste → **Load into Bill** → all valid rows are immediately in the main bill. The separate preview table, step captions and `Add N Rows to Bill` confirm are gone. The textarea clears after loading (same paste cannot be added twice by accident). A short status confirms the count, notes workbook-absent codes loaded for review, and names any unloadable row (`line N: reason`) without blocking valid rows.
+2. **Priority ordering (screen == PDF).** CGHS portal bills are ordered: **CC001, WC001, CN002** first in that exact order, then remaining rows by Adjustment Factor descending (100% → 50% → 25% → any other % in descending order), source order preserved within each group. Repeated codes stay separate; rates/qty/%/amounts are never changed by sorting. Implemented identically in `index.html` (`sortCghsPortalRows`, applied in `rule()`) and `billpdf.js`, so preview and PDF always match. Non-portal CGHS bills keep their existing rank ordering; Railway is untouched.
+3. **Inline Code/Qty correction on portal rows.** Package Code and Quantity are editable inputs in the main bill. Qty correction recomputes `Procedure Cost × new Qty × Adjustment Factor` decimal-safe (integer cents, half-up) and updates the row amount everywhere; the original portal record (procedure cost, adjustment factor, original quantity, source text) is preserved. Code correction refreshes the description from the official catalogue/custom codes when the new code matches (otherwise a reviewable `CODE (Type)` text — nothing invented) and never overwrites the portal rate or adjustment. Every correction is logged in the row's `editHistory`; **Undo correction** restores the imported portal values. Corrections persist through Save/revisions like any other edit, and the row remains a single transaction (no original+edited double count).
+
+## Verification (this release)
+- 24-row scrambled portal sample (RP001 first … WC001/CN002 late, browser format with spaced ₹, quantities 0.25/0.5/7, repeats, 100/50/25% groups, workbook-absent DRGU100/CNSU100): Node ordering assert + generated 2-page PDF — CC001, CC001, WC001, CN002 on top, then 100/50/25 groups; grand total ₹7,27,156.65 with matching amount in words (`docs/visual-regression-1.5.0/`).
+- jsdom DOM flow (30 checks): rows land directly with no preview/Add remnants; screen order == data order; CN002 qty 1→16 recalculates ₹350→₹5,600 with portal adj/proc/original qty preserved and screen total updated; GP009→LB068 code correction refreshes description to catalogue “Serum Iron” while portal rate/adj/final stay ₹630/25%/₹157.50 and original code remains in the source record; Undo restores CN002 exactly; Save → reopen shows the correction, priority order and edit history; revision history holds the save; sticky Patient panel intact; Railway has no portal panel.
+- Regressions: Python suite 109 tests OK (incl. new portal24 PDF-order test and updated direct-load invariants); `--selftest` OK; legacy jsdom harnesses pass (uitest12 ALL OK, legacy FAILURES=0); 65-row and adversarial parser checks still pass; packaged EXE CI smoke launch on Windows.
+- Note: the attached screenshot/24-row file/Jayant Rao Deo PDF did not reach the workspace or Drive in this session, so the 24-row sample was reconstructed from the reported failure pattern (RP001 first, WC001 near the end) and the user's own example lines. If the originals are re-uploaded, the same tests can be re-run against them byte-for-byte.
+
+## Preservation
+Railway combined DRGU100, adjustable discounts, CC002/CC003, ordering and PDF are untouched; official workbooks, Saved Bills/revisions, Custom Codes, Smart Search, Persistent Data Folder, backup/restore and offline operation are unchanged. Portal values are never re-adjusted or re-priced except through explicit user qty corrections (which use the unchanged portal Procedure Cost and Adjustment Factor).
+
+## Release artifacts
+- EXE/ZIP hashes: see the v1.5.0 GitHub release (`SHA256SUMS.txt`).
+- Branch/tag CI ids recorded here after the release build.

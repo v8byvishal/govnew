@@ -26,6 +26,20 @@
   };
   var qtyFmt = function (x) { return String(+ (+x).toFixed(2)); };
   var rankOf = function (r) { return r.code === 'CC001' ? 0 : r.code === 'WC001' ? 1 : /^CN/.test(r.code) ? 2 : r.f < 1 ? 3 : 4; };
+  /* 1.5.0 CGHS portal ordering (must match index.html sortCghsPortalRows
+     exactly): CC001, WC001, CN002 pinned first in that order, then all
+     remaining rows by Adjustment Factor descending (100, 50, 25, other
+     percentages in descending order). Stable within each group so
+     source order and repeated codes are preserved. */
+  var CGHS_PIN = { 'CC001': 0, 'WC001': 1, 'CN002': 2 };
+  function cghsAdjOf(r) { if (r.portal) { var a = portalAdjOf(r.portal); return a != null ? a : 100; } return r.f != null ? r.f * 100 : 100; }
+  function sortCghsPortalRows(list) {
+    return list.map(function (r, i) { return [r, i]; }).sort(function (a, b) {
+      var pa = CGHS_PIN[a[0].code] != null ? CGHS_PIN[a[0].code] : 3;
+      var pb = CGHS_PIN[b[0].code] != null ? CGHS_PIN[b[0].code] : 3;
+      return pa - pb || cghsAdjOf(b[0]) - cghsAdjOf(a[0]) || a[1] - b[1];
+    }).map(function (x) { return x[0]; });
+  }
 
   function cleanPart(s) {
     return String(s == null ? '' : s)
@@ -208,12 +222,13 @@
         .sort(function (a, b) { return R[b.code][w + 1] - R[a.code][w + 1]; })
         .forEach(function (r, i) { r.f = !d.auto || i === 0 ? 1 : i === 1 ? .5 : .25; });
     }
-    /* 1.3.0 (CGHS only): portal-imported rows keep exact source order
-     * and their portal Final Total Amounts; the Adjustment Factor is
-     * shown in the narrow currency column for those rows. Non-portal
-     * CGHS bills and every Railway bill are completely unchanged. */
+    /* 1.5.0 (CGHS only): portal bills are ordered CC001, WC001, CN002,
+     * then by Adjustment Factor descending; amounts are the exact portal
+     * finals and the Adjustment Factor is shown in the narrow currency
+     * column. Non-portal CGHS bills and every Railway bill unchanged. */
     var portalMode = scheme === 'CGHS' && rows.some(function (r) { return !!r.portal; });
     if (!portalMode) rows.sort(function (a, b) { return rankOf(a) - rankOf(b); });
+    else rows = sortCghsPortalRows(rows);
 
     var allItems = (d.items || []).concat(d.ex || []);
     var total = 0;
