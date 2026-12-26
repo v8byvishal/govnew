@@ -209,8 +209,8 @@ GitHub Release.
 
 ### Release artifacts (v1.7.0)
 
-- `GovClaim.Studio.exe` — __EXE_SIZE__ bytes, SHA-256 `__EXE_SHA__`
-- `GovClaim-Studio-1.7.0-windows.zip` — __ZIP_SIZE__ bytes, SHA-256 `__ZIP_SHA__`
+- `GovClaim.Studio.exe` — 11,513,903 bytes, SHA-256 `4060c16676f286faf4801033977e6d82cb96e2c936c7694d0ef7209b1348ac1f`
+- `GovClaim-Studio-1.7.0-windows.zip` — 11,775,523 bytes, SHA-256 `bdd57951a59085f33bc4e7ab7dae02178e6024cd4f411ab90ba8e966ecc60a73`
 - GitHub Release: https://github.com/v8byvishal/govnew/releases/tag/v1.7.0
 
 ### Known limitations / follow-ups for the data owner
