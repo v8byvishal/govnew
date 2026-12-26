@@ -136,6 +136,6 @@ screenshots from the packaged EXE.
 
 ## Release artifacts (v1.8.0)
 
-- `GovClaim.Studio.exe` — __EXE_SIZE__ bytes, SHA-256 `__EXE_SHA__`
-- `GovClaim-Studio-1.8.0-windows.zip` — __ZIP_SIZE__ bytes, SHA-256 `__ZIP_SHA__`
+- `GovClaim.Studio.exe` — 11,541,182 bytes, SHA-256 `adc8dc2fffb5ff24b83c867d9270878c363585477ca76bafe104b044b6dbe4a9`
+- `GovClaim-Studio-1.8.0-windows.zip` — 11,803,343 bytes, SHA-256 `7d5bce13609d7443cca93b3fee1d21db1cbc7b777394158807be484e4b561693`
 - GitHub Release: https://github.com/v8byvishal/govnew/releases/tag/v1.8.0
