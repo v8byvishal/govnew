@@ -129,7 +129,7 @@ jobs:
         with:
           name: GovClaim-Studio-windows
           path: |
-            release/GovClaim-Studio-1.2.2-windows.zip
+            release/GovClaim-Studio-1.3.0-windows.zip
             release/SHA256SUMS.txt
             screenshots/*.png
           if-no-files-found: warn
@@ -139,7 +139,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $zip = "release/GovClaim-Studio-1.2.2-windows.zip"
+          $zip = "release/GovClaim-Studio-1.3.0-windows.zip"
           $exe = "dist/GovClaim Studio.exe"
           $zipHash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
           $exeHash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
@@ -148,9 +148,9 @@ jobs:
 
           - Unzip, then double-click **GovClaim Studio.exe**. All data is stored in the sibling **GovClaim Studio_Data** folder (created on first run, preserved across updates).
           - GovClaim Studio.exe: $((Get-Item $exe).Length) bytes, SHA-256: $exeHash
-          - GovClaim-Studio-1.2.2-windows.zip: $((Get-Item $zip).Length) bytes, SHA-256: $zipHash
+          - GovClaim-Studio-1.3.0-windows.zip: $((Get-Item $zip).Length) bytes, SHA-256: $zipHash
 
-          1.2.2 is a Railway-only final-bill correction (CGHS completely unchanged): Pharmacy + Consumables remain combined into one DRGU100 entry (no CNSU100 row), but the discount is now user-controllable per category - editable Pharmacy Discount (%) and Consumables Discount (%) controls (default 10/10, saved with the bill, integer-cent half-up per category from original source amounts, applied exactly once including on reopen/revise). The printed bill no longer shows gross/discount rupee breakdowns: beside DRGU100 it shows only `Discount 10% Applied` (equal rates) or `Discount Applied: Pharmacy 10%, Consumables 5%` (different rates); gross and discount figures stay visible in the app for internal review only. Entries without an official package code now appear as normal main-bill rows with a blank Package Code (no separate OTHER ITEMS section; reference reconciliation 27,72,013.04 + 2,248.25 = 27,74,261.29 including amount-in-words). Pharmacy and Consumables form ONE continuous PHARMACY BREAKUP annexure (no separate CONSUMABLES BREAKUP heading or printed category badges; internal highlighting unchanged). CC002/CC003, code extraction, Smart Search, saved bills and data handling are unchanged. It also keeps the 1.1.0 professional section layout, live A4 paper preview with draggable margins, and reliable Exit Application shutdown. Includes the full offline workflow (CGHS/Railway bills, bundled PDF.js, workbook rates), Saved Bills management with recycle bin, reference-format direct Save PDF, Owner Admin custom codes, Smart Search local retrieval with evidence, and backup/restore. Verify any download with `SHA256SUMS.txt`. See USER_GUIDE.md inside the ZIP. Interface screenshots of the packaged EXE are attached.
+          1.3.0 fixes CGHS portal-paste fidelity (CGHS only; Railway completely unchanged). Pasting the CGHS portal table now uses a header-aware parser (tab-separated or space-separated; rupee symbols, Indian number formatting, Not Available values, decimal quantities, repeated headers/batches) that retains every field - Package Code, Package Type, Procedure Cost, Stratification Cost, Quantity, Package Cost, Adjustment Factor and Final Total Amount - in source order, with the serial number ignored. Flow: Parse & Preview validates every row and shows Imported rows / Unique package codes / Rows needing review / Rejected rows with exact reasons; confirming adds the rows to the actual bill (the old empty-bill bug is fixed). Imported rows show Procedure Cost as Rate, the portal Quantity, the Adjustment Factor in its own column (screen Adjustment (%) and PDF ADJ%), and the exact portal Final Total Amount - the adjustment is never applied twice and workbook rates never overwrite portal values (manual Code + Qty entries keep workbook lookup). Repeated codes (e.g. CC001 x4, CC011 at 50% and 25%) stay as separate rows with their own quantities, factors and totals; the CGHS total is the decimal-safe sum of portal finals plus other valid entries, and the PDF matches exactly. It also keeps the 1.2.2 Railway combined DRGU100 with adjustable per-category discounts, CC002/CC003 rules, the 1.1.0 professional section layout, live A4 paper preview with draggable margins, and reliable Exit Application shutdown. Includes the full offline workflow (CGHS/Railway bills, bundled PDF.js, workbook rates), Saved Bills management with recycle bin, reference-format direct Save PDF, Owner Admin custom codes, Smart Search local retrieval with evidence, and backup/restore. Verify any download with `SHA256SUMS.txt`. See USER_GUIDE.md inside the ZIP. Interface screenshots of the packaged EXE are attached.
           "@
           $shotInfo = "Interface screenshots: none captured on this runner (see workflow log)."
           if (Test-Path "screenshots") {

@@ -1,0 +1,17 @@
+{
+ "scheme": "CGHS",
+ "ward": 0,
+ "merge": false,
+ "settings": {"paper": "A4", "orient": "portrait", "top": 44.2, "right": 11, "bottom": 69, "left": 12, "font": 11},
+ "data": {
+  "p": {"bill": "33540", "billRef": "33540", "ip": "BPLIP44062", "name": "Portal Test Patient", "date": "06/12/2026", "age": "60Y/ 0M", "doa": "01/12/2026 09:00 AM", "dod": "06/12/2026 10:00 AM"},
+  "rows": [
+   {"code": "CC001", "qty": 7, "f": 1, "fix": true, "manualRate": 5400, "portal": {"pkgType": "Medical", "stratCost": "Not Available", "procCost": 5400, "packageCost": 37800, "adjPct": 100, "total": 37800, "line": 2}},
+   {"code": "CC001", "qty": 7, "f": 1, "fix": true, "manualRate": 5400, "portal": {"pkgType": "Medical", "stratCost": "Not Available", "procCost": 5400, "packageCost": 37800, "adjPct": 100, "total": 37800, "line": 3}},
+   {"code": "CC011", "qty": 1, "f": 0.5, "fix": true, "manualRate": 4500, "portal": {"pkgType": "Surgical", "stratCost": "Not Available", "procCost": 4500, "packageCost": 4500, "adjPct": 50, "total": 2250, "line": 4}},
+   {"code": "CC011", "qty": 1, "f": 0.25, "fix": true, "manualRate": 4500, "portal": {"pkgType": "Surgical", "stratCost": "Not Available", "procCost": 4500, "packageCost": 4500, "adjPct": 25, "total": 1125, "line": 5}},
+   {"code": "GP009", "qty": 1, "f": 0.25, "fix": true, "manualRate": 630, "portal": {"pkgType": "Surgical", "stratCost": "Not Available", "procCost": 630, "packageCost": 630, "adjPct": 25, "total": 157.5, "line": 6}}
+  ],
+  "items": [], "ex": [], "pp": [], "off": {}, "hr": {}, "auto": true, "sum": {}, "lines": [], "manualMerges": {}, "docId": "cghs-portal-fixture"
+ }
+}

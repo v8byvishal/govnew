@@ -56,6 +56,7 @@
   }
 
   function cents(v) { return Math.round((+v || 0) * 100); }
+  function fmtAdjPct(v) { return v == null ? '\u2014' : String(+((+v).toFixed(2))) + '%'; }
   /* Railway Pharmacy 10% discount (1.2.0). Decimal-safe integer-cent
    * arithmetic: gross = sum of source item cents; discount = 10% of
    * gross rounded half-up to the nearest cent; net = gross - discount.
@@ -203,7 +204,12 @@
         .sort(function (a, b) { return R[b.code][w + 1] - R[a.code][w + 1]; })
         .forEach(function (r, i) { r.f = !d.auto || i === 0 ? 1 : i === 1 ? .5 : .25; });
     }
-    rows.sort(function (a, b) { return rankOf(a) - rankOf(b); });
+    /* 1.3.0 (CGHS only): portal-imported rows keep exact source order
+     * and their portal Final Total Amounts; the Adjustment Factor is
+     * shown in the narrow currency column for those rows. Non-portal
+     * CGHS bills and every Railway bill are completely unchanged. */
+    var portalMode = scheme === 'CGHS' && rows.some(function (r) { return !!r.portal; });
+    if (!portalMode) rows.sort(function (a, b) { return rankOf(a) - rankOf(b); });
 
     var allItems = (d.items || []).concat(d.ex || []);
     var total = 0;
@@ -215,14 +221,17 @@
       else if (sn) rate = sn.rates && sn.rates[w] != null ? +sn.rates[w] : 0;
       else if (cu) { var cr = cu.rates || [cu.general_rate, cu.semi_rate, cu.private_rate]; rate = cr[w] == null ? 0 : +cr[w]; }
       else rate = x ? x[w + 1] : 0;
-      var amt = Math.round(rate * r.qty * r.f * 100) / 100;
+      var amt = (scheme === 'CGHS' && r.portal && r.portal.total != null) ? +r.portal.total : Math.round(rate * r.qty * r.f * 100) / 100;
       total += amt;
       var src = null;
       for (var si = 0; si < sourceItems.length; si++) {
         if (String(sourceItems[si].code || '').toUpperCase() === String(r.code || '').toUpperCase()) { src = sourceItems[si].name; break; }
       }
       var desc = r.descOverride ? r.descOverride : sn ? sn.description : x ? x[0] : cu ? cu.description : (src || 'Code not in rate list');
-      return [r.code, desc, money(rate), qtyFmt(r.qty * r.f), 'RS', money(amt)];
+      var curCol = (scheme === 'CGHS' && r.portal)
+        ? { content: fmtAdjPct(r.portal.adjPct), styles: { fontSize: 7 * sf, halign: 'right', cellPadding: { top: 1.96, bottom: 1.96, left: 0.4, right: 0.4 } } } : 'RS';
+      var qtyShow = (scheme === 'CGHS' && r.portal) ? r.qty : r.qty * r.f; /* portal Qty is verbatim */
+      return [r.code, desc, money(rate), qtyFmt(qtyShow), curCol, money(amt)];
     });
     var annexGroups = {}, groupOrder = [];
     allItems.filter(input.isAn).forEach(function (i) {
@@ -322,7 +331,7 @@
       doc.autoTable(Object.assign({}, tableStyles, {
         margin: tblMargin,
         startY: startY,
-        head: head ? [['PACKAGE CODE', 'PARTICULAR', 'RATE', 'QTY', '', 'TOTAL AMT']] : [],
+        head: head ? [['PACKAGE CODE', 'PARTICULAR', 'RATE', 'QTY', portalMode ? { content: 'ADJ%', styles: { fontSize: 7 * sf, cellPadding: { top: 1.82, bottom: 1.82, left: 0.4, right: 0.4 } } } : '', 'TOTAL AMT']] : [],
         body: rowsArr,
         columnStyles: {
           0: { cellWidth: 25.25 * sx, fontStyle: 'bold' },

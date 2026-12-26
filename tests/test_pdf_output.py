@@ -309,6 +309,27 @@ class PdfOutputTests(unittest.TestCase):
         self.assertNotIn("CNSU100", joined)
         self.assertIn("11,725.00", joined)  # 350 + 11,375
 
+    def test_cghs_portal_rows_faithful_no_double_adjustment(self):
+        # 1.3.0: portal-imported CGHS rows show verbatim Procedure Cost as
+        # Rate, verbatim Quantity, the Adjustment Factor column, and the
+        # portal Final Total Amount (never re-adjusted, never re-priced
+        # from the workbook). Repeated codes stay separate, source order.
+        joined = self.joined("cghs_portal_page")
+        self.assertIn("ADJ%", joined)
+        self.assertEqual(joined.count("CC001"), 2)
+        self.assertGreaterEqual(joined.count("100%"), 2)
+        self.assertIn("50%", joined)
+        self.assertGreaterEqual(joined.count("25%"), 2)
+        self.assertIn("5,400.00", joined)     # procedure cost as Rate
+        self.assertIn("37,800.00", joined)    # portal final amounts
+        self.assertIn("79,132.50", joined)    # TOTAL = sum of portal finals
+        self.assertNotIn("39,245.63", joined) # double-adjusted total absent
+        self.assertIn("Seventy Nine Thousand One Hundred Thirty Two Rupees "
+                      "and Fifty Paise Only", joined)
+        self.assertLess(joined.index("CC001"), joined.index("CC011"))
+        self.assertLess(joined.index("CC011"), joined.index("GP009"))
+        self.assertNotIn(" RS ", joined)  # Adj% replaces currency col here
+
     def test_small_page_mode_and_no_double_count(self):
         text = self.joined("synthetic_small_page")
         self.assertIn("1,360.00", text)
@@ -504,7 +525,7 @@ class PrintPathInvariantTests(unittest.TestCase):
         self.assertIn("UI.pdfGenerating", self.html)
         self.assertIn("PDF generation failed. Please check the application logs.", self.html)
         self.assertIn("Bill saved successfully (revision ${j.rev}).", self.html)
-        self.assertIn("Add to bill", self.html)
+        self.assertIn("Rows to Bill", self.html)
         self.assertIn("Rebuild search index", self.html)
         for tok in ("nahi bana", "ho gaya", "ban raha", "karein", "banayein", "dabayein",
                     "ke baad", "Dhundein", "jodein", "Padh raha", "galat hai", "dobara",

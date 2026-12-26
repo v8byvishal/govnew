@@ -74,8 +74,14 @@ folder together. The exact data-folder path is shown in the app under
      explicit hours unchanged); ventilator lines map to **CC003** at
      quantity 1 per event. Combined codes such as
      `CGHS-LB068+LB075+LB126-2025` are extracted as separate codes.
-   - *CGHS:* paste portal text in the CGHS panel to load codes, or add
-     codes manually with **Code + Qty**.
+   - *CGHS:* paste the portal table in the CGHS portal paste panel and
+     choose **Parse & Preview**: every portal row is validated and
+     shown with imported/review/rejected counts, then **Add N Rows to
+     Bill** imports them exactly as pasted (Procedure Cost as Rate,
+     portal Quantity, Adjustment Factor column, portal Final Total
+     Amount — never re-adjusted or re-priced, repeated codes kept as
+     separate rows in source order). Or add codes manually with
+     **Code + Qty** (official workbook rates).
 5. Check the flagged lines: red hospital-rate differences, edited rows
    (blue, with the previous value shown), and the *milaan*
    reconciliation against hospital department totals.

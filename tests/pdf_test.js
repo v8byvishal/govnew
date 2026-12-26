@@ -235,6 +235,43 @@ console.log('synthetic_merge_manual.pdf written');
   if (GovClaimPdf._railwayDiscDesc(GovClaimPdf._railwayCombinedCents(1, 1, 10, 10)) !== 'Discount 10% Applied')
     throw new Error('equal discount description wrong');
   console.log('railway 1.2.2 PDFs written (19-page reconstruction + asymmetric discounts verified)');
+  // 1.3.0 CGHS portal paste: parser fidelity (verbatim sample rows,
+  // space-separated variant, second batch, 65-row stress, rejection).
+  const portalSrc = html.slice(html.indexOf('/*PORTALPARSE_START*/'), html.indexOf('/*PORTALPARSE_END*/'));
+  const PP = new Function(portalSrc + '; return { parsePortalPaste, parsePortalMoney, parsePortalAdj, parsePortalQty, fmtAdjPct };')();
+  const HDR = 'No.\tPackage Code\tPackage Type\tProcedure Cost\tStratification Cost\tQuantity\tPackage Cost\tAdj Factor\tTotal Amount';
+  const sample = [HDR,
+    '1\tCC001\tMedical\t\u20b95,400.00\tNot Available\t7\t\u20b937,800.00\t100%\t\u20b937,800.00',
+    '2\tCC001\tMedical\t\u20b95,400.00\tNot Available\t7\t\u20b937,800.00\t100%\t\u20b937,800.00',
+    '3\tCC011\tSurgical\t\u20b94,500.00\tNot Available\t1\t\u20b94,500.00\t50%\t\u20b92,250.00',
+    '4\tCC011\tSurgical\t\u20b94,500.00\tNot Available\t1\t\u20b94,500.00\t25%\t\u20b91,125.00',
+    '5\tGP009\tSurgical\t\u20b9630.00\tNot Available\t1\t\u20b9630.00\t25%\t\u20b9157.50',
+    'garbage line here'].join('\n');
+  const pr = PP.parsePortalPaste(sample);
+  if (pr.rows.length !== 5 || pr.rejected.length !== 1) throw new Error('portal sample parse counts wrong: ' + JSON.stringify(pr));
+  const expectRow = (r, code, qty, adj, total) => { if (r.code !== code || r.qty !== qty || r.adjPct !== adj || r.total !== total || r.issues.length) throw new Error('portal row mismatch: ' + JSON.stringify(r)); };
+  expectRow(pr.rows[0], 'CC001', 7, 100, 37800); expectRow(pr.rows[1], 'CC001', 7, 100, 37800);
+  expectRow(pr.rows[2], 'CC011', 1, 50, 2250); expectRow(pr.rows[3], 'CC011', 1, 25, 1125);
+  expectRow(pr.rows[4], 'GP009', 1, 25, 157.5);
+  if (pr.rows[0].procCost !== 5400 || pr.rows[0].packageCost !== 37800 || pr.rows[0].stratCost !== 'Not Available' || pr.rows[0].pkgType !== 'Medical') throw new Error('portal row fields wrong: ' + JSON.stringify(pr.rows[0]));
+  const sp = PP.parsePortalPaste('1 CC001 Medical \u20b95,400.00 Not Available 7 \u20b937,800.00 100% \u20b937,800.00\n2  CC011   Surgical   \u20b94,500.00   Not Available   1   \u20b94,500.00   50%   \u20b92,250.00');
+  if (sp.rows.length !== 2 || sp.rows[0].total !== 37800 || sp.rows[1].adjPct !== 50) throw new Error('portal space-variant parse wrong: ' + JSON.stringify(sp));
+  const b2 = PP.parsePortalPaste([HDR,
+    '1\tLB068\tSurgical\t\u20b910,000.00\tNot Available\t2\t\u20b920,000.00\t75%\t\u20b915,000.00',
+    '2\tRI066\tMedical\t\u20b92,500.50\tNot Available\t0.5\t\u20b91,250.25\t100%\t\u20b91,250.25'].join('\n'));
+  if (b2.rows.length !== 2 || b2.rows[0].adjPct !== 75 || b2.rows[0].total !== 15000 || b2.rows[1].qty !== 0.5 || b2.rows[1].total !== 1250.25) throw new Error('portal second batch wrong: ' + JSON.stringify(b2));
+  const pat = [['CC001', 'Medical', 5400, 7, 100], ['CC011', 'Surgical', 4500, 1, 50], ['CC011', 'Surgical', 4500, 1, 25], ['GP009', 'Surgical', 630, 1, 25]];
+  const moneyIN = v => '\u20b9' + v.toLocaleString('en-IN', { minimumFractionDigits: 2 });
+  const lines65 = [HDR];
+  for (let i65 = 0; i65 < 65; i65++) { const [c65, t65, pc65, q65, a65] = pat[i65 % 4]; lines65.push([i65 + 1, c65, t65, moneyIN(pc65), 'Not Available', q65, moneyIN(pc65 * q65), a65 + '%', moneyIN(pc65 * q65 * a65 / 100)].join('\t')); }
+  const r65 = PP.parsePortalPaste(lines65.join('\n'));
+  if (r65.rows.length !== 65 || r65.rejected.length !== 0) throw new Error('portal 65-row stress counts wrong');
+  if (r65.rows.filter(r => r.code === 'CC001').length !== 17) throw new Error('portal 65-row CC001 repeats merged or lost');
+  if (r65.rows.reduce((s, r) => s + r.issues.length, 0) !== 0) throw new Error('portal 65-row unexpected review issues');
+  if (PP.parsePortalMoney('\u20b91,23,456.50') !== 123456.5 || PP.parsePortalMoney('Not Available') !== null || PP.parsePortalAdj('0.5') !== 50 || PP.parsePortalAdj('75') !== 75) throw new Error('portal scalar helpers wrong');
+  const portalFx = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/synthetic_cghs_portal.json'), 'utf8'));
+  fs.writeFileSync(path.join(outDir, 'cghs_portal_page.pdf'), generate(portalFx, 'page'));
+  console.log('cghs portal PDFs + parser checks written (sample/second-batch/65-row verified)');
 }
 
 // --- medicine merge unit checks (1.0.4: different rates stay separate) --

@@ -33,7 +33,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--exe", default=str(ROOT / "dist" / "GovClaim Studio.exe"))
     ap.add_argument("--out", default=str(ROOT / "release"))
-    ap.add_argument("--version", default="1.2.2")
+    ap.add_argument("--version", default="1.3.0")
     args = ap.parse_args()
 
     exe = Path(args.exe)

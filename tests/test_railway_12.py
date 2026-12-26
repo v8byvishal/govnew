@@ -134,6 +134,17 @@ class RailwayUiInvariantTests(unittest.TestCase):
         self.assertIn('Discount Applied: Pharmacy', self.pdf)
         self.assertNotIn('Combined Pharmacy & Consumables', self.pdf)
 
+    def test_cghs_portal_paste_ui(self):
+        # 1.3.0 CGHS-only portal paste: header-aware parser, preview with
+        # counts, explicit confirm; PDF shows Adj% and portal totals.
+        for needle in ('parsePortalPaste', 'PORTALPARSE_START', 'portalPreviewHtml',
+                       'id="portalAdd"', 'Parse &amp; Preview', 'Rows needing review',
+                       'Imported rows:', "portalMode=s=='CGHS'"):
+            self.assertIn(needle, self.html)
+        self.assertIn("portalMode ? { content: 'ADJ%'", self.pdf)
+        self.assertIn("r.portal.total", self.pdf)
+        self.assertNotIn('codes loaded', self.html)
+
     def test_code_extraction_service(self):
         self.assertIn('/*CODEEXTRACT_START*/', self.html)
         self.assertIn('function extractPackageCodes', self.html)
