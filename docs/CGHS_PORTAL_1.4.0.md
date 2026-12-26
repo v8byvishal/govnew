@@ -39,5 +39,6 @@ Viewport-height flex column: fixed header; left `#rail`, Patient Details `aside`
 Railway combined DRGU100 + adjustable discounts, CC002-hours/CC003-per-event, official workbooks, manual Code+Qty lookup, Custom Codes, Smart Search, Saved Bills/revisions, Pharmacy/Consumables, PDF layout, Owner Admin security, Persistent Data Folder, backup/restore and offline operation are unchanged. v1.2.2 remains the valid Railway release until v1.4.0's EXE is verified in production use.
 
 ## Release artifacts
-- EXE: see the v1.4.0 GitHub release (SHA-256 in `SHA256SUMS.txt`).
+- EXE `GovClaim.Studio.exe`: 11,410,235 bytes, SHA-256 `899f4aabfd8d65d47df2840eecee598abf5b1ba725499f99b2258d606eb8534a`.
+- ZIP `GovClaim-Studio-1.4.0-windows.zip`: 11,671,375 bytes, SHA-256 `17ba8036c58b6162a633c93bd897a90498d1c69c2a9ee8802e11d25ab188b3e0`.
 - Branch CI `51947271468`, tag CI `51947505022` — success (incl. packaged EXE smoke launch on Windows).
