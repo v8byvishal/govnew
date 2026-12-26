@@ -50,11 +50,10 @@ folder together. The exact data-folder path is shown in the app under
 4. Toggle **CGHS** / **Railway** in the New Bill toolbar (the toolbar
    above the bill shows only bill tools: scheme, upload, ward,
    medicine merge, save and Save PDF).
-   - *Railway:* with **Auto 100/50/25%** on, procedure rows are ordered
-     by CGHS rate — highest at 100%, next at 50%, the rest at 25%
-     (quantity-based, exactly as before). Fix a row's % manually to
-     override that row. Optionally, **Apply Procedure 100% / 50% / 25%
-     Rule** applies the same idea using only the codes in the supplied
+   - *Railway:* stored procedure factors are authoritative and are
+     never re-ranked or reset automatically. Optionally, you may
+     **Apply Procedure 100% / 50% / 25% Rule** applies the tier rule
+     using only the codes in the supplied
      procedure workbook (Procedures + Therapy sheets, bundled
      read-only): choose the ward, review each code's priority amount
      and proposed %, then **Apply Selected Adjustments** — or Cancel.

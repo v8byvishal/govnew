@@ -217,11 +217,10 @@
 
     /* --- replicate the bill calculation exactly (same as paper()) --- */
     var rows = (d.rows || []).map(function (r) { return Object.assign({}, r); });
-    if (scheme === 'Railway') {
-      rows.filter(function (r) { return input.isProc(r.code) && !r.fix; })
-        .sort(function (a, b) { return R[b.code][w + 1] - R[a.code][w + 1]; })
-        .forEach(function (r, i) { r.f = !d.auto || i === 0 ? 1 : i === 1 ? .5 : .25; });
-    }
+    /* 1.7.0: the legacy automatic Railway 100/50/25 assignment was
+     * removed (screen and PDF). Stored row factors are authoritative;
+     * the optional supplied-workbook procedure rule is the only path
+     * that sets new Railway procedure factors, after user confirmation. */
     /* 1.5.0 (CGHS only): portal bills are ordered CC001, WC001, CN002,
      * then by Adjustment Factor descending; amounts are the exact portal
      * finals and the Adjustment Factor is shown in the narrow currency

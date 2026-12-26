@@ -71,12 +71,16 @@ class FrontendInvariantTests(unittest.TestCase):
         self.assertIn('<script src="pdf.min.js"></script>', self.html)
         self.assertIn("workerSrc='pdf.worker.min.js'", self.html)
 
-    def test_railway_100_50_25_rule_unchanged(self):
-        # Quantity-based factor rule: sorted by CGHS rate descending,
-        # i==0 -> 100%, i==1 -> 50%, rest -> 25%; printed qty = qty * f.
-        self.assertIn("sort((a,b)=>R[b.code][w+1]-R[a.code][w+1])", self.html)
-        self.assertIn("r.f=!d.auto||i==0?1:i==1?.5:.25", self.html)
-        self.assertIn("isProc(r.code)&&!r.fix", self.html)
+    def test_railway_legacy_auto_removed_proc_rule_only(self):
+        # 1.7.0: the legacy automatic catalogue-rate assignment and its
+        # reset-all-factors toggle were removed (screen + PDF). The only
+        # Railway procedure-factor path is the optional, confirmed
+        # supplied-workbook rule; stored factors are authoritative.
+        self.assertNotIn("r.f=!d.auto", self.html)
+        self.assertNotIn("Auto 100/50/25%", self.html)
+        self.assertNotIn("d.rows.forEach(r=>{r.fix=false;r.f=1})", self.html)
+        self.assertIn("procRuleRows", self.html)
+        self.assertIn("Apply Procedure 100% / 50% / 25% Rule", self.html)
         self.assertIn("${+(r.qty*r.f).toFixed(2)}", self.html)  # printed qty uses factor
 
     def test_patient_payable_never_prints(self):

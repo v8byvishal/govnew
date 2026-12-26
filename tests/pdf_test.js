@@ -353,3 +353,22 @@ console.log('synthetic_merge_manual.pdf written');
   }
   console.log('medicine merge unit checks OK');
 }
+
+// --- v1.7.0: legacy `auto:true` saved bills must render STORED factors ---
+// The removed automatic assignment re-ranked rows by catalogue rate
+// (NS039->100%, EP092->50%, CC011->25%). Stored factors below differ on
+// every row; the PDF must honour storage, never the legacy flag.
+{
+  const fx170 = { scheme: 'Railway', ward: 0, merge: true, settings: {}, data: {
+    p: { bill: 'T170', ip: 'TEST170', name: 'TEST PATIENT', date: '01/01/2026', age: '40Y', doa: '01/01/2026', dod: '02/01/2026' },
+    rows: [
+      { code: 'NS039', qty: 1, f: 0.5 },
+      { code: 'EP092', qty: 1, f: 0.25 },
+      { code: 'CC011', qty: 2, f: 1 },
+      { code: 'CC003', qty: 1, f: 1 },
+      { code: 'CC002', qty: 12, f: 1 },
+    ],
+    items: [], ex: [], pp: [], off: {}, hr: {}, auto: true, sum: {}, lines: [], manualMerges: {}, docId: 'v170-legacy-auto', pharmDisc: 10, consDisc: 10 } };
+  fs.writeFileSync(path.join(outDir, 'v170_legacy_auto.pdf'), generate(fx170, 'page'));
+  console.log('v170 legacy-auto PDF written (stored factors authoritative)');
+}

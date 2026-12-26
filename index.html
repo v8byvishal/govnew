@@ -68,32 +68,41 @@ const R={"CN001": ["Consultation OPD", 350.0, 350.0, 350.0], "CN002": ["Consulta
    validation happens downstream against the official workbooks. */
 function extractPackageCodes(text){
   const out=[],seen=new Set();
+  const cat=c=>{try{return !!((typeof R!=='undefined'&&R[c])||(typeof CR!=='undefined'&&CR[c]))}catch{return false}};
+  // Catalogue shapes are exactly XX999 / XXX999 / XXXX99(U###)?; the
+  // pattern fallback mirrors them (e.g. XYZ9999 is NOT a code shape),
+  // while exact catalogue keys (R/CR) are always authoritative.
+  const CODEPAT=/^(?:[A-Z]{2,3}\d{3}|[A-Z]{4}\d{2})(?:U\d+)?$/;
+  const CODE_SRC='(?:[A-Z]{2,3}\\d{3}|[A-Z]{4}\\d{2})(?:U\\d+)?';
   const push=(code,desc,raw)=>{
     code=String(code||'').toUpperCase().replace(/\s+/g,'');
-    if(!/^[A-Z]{2,3}\d{3}(U\d+)?$/.test(code))return;
+    if(!(cat(code)||CODEPAT.test(code)))return;
     const k=code+'|'+String(desc||'').trim().toUpperCase();
     if(seen.has(k))return;seen.add(k);
     out.push({code,desc:String(desc||'').trim(),raw});
   };
-  const s=String(text||'');
-  if(!s.trim())return out;
+  const sRaw=String(text||'');
+  if(!sRaw.trim())return out;
+  // PDF/OCR line-break splits ("LB 068" / "LB\n068"): re-join a letter
+  // group and digit group ONLY when the joined form is an exact
+  // catalogue key -- never invent a code from split fragments.
+  const s=sRaw.replace(/([A-Z]{2,4})\s+(\d{2,4}(?:U\d+)?)\b/gi,(m,a,b)=>{const c=(a+b).toUpperCase();return cat(c)?c:m});
   const cleanDesc=v=>String(v||'').replace(/\(\s*CGHS[^)]*\)/gi,'').replace(/^\s*CGHS\s*-\s*/i,'').replace(/[\s\-–—:]+$/,'').replace(/^[\s\-–—:]+/,'').replace(/\s+/g,' ').trim();
   // Format A: combined codes, e.g. CGHS-LB068+LB075+LB126-2025
-  const comb=s.match(/(?:CGHS\s*-\s*)?([A-Z]{2,3}\d{3}(?:U\d+)?(?:\s*\+\s*[A-Z]{2,3}\d{3}(?:U\d+)?)+)(?:\s*-\s*\d{4})?/i);
-  if(comb){
-    const desc=cleanDesc(s.replace(comb[0],' '));
-    comb[1].split('+').forEach(tk=>push(tk.trim(),desc,s));
-    return out;
-  }
+  const comb=s.match(new RegExp('(?:CGHS\\s*-\\s*)?('+CODE_SRC+'(?:\\s*\\+\\s*'+CODE_SRC+')+)(?:\\s*-\\s*\\d{4})?','i'));
+  if(comb){const desc=cleanDesc(s.replace(comb[0],' '));comb[1].split('+').forEach(tk=>push(tk.trim(),desc,s));if(out.length)return out;}
   // Format B: code at the end of a description, e.g. "BIOPSY OF CYST - NS039 (CGHS - PACKAGE)"
-  let m=s.match(/^(.*?)[\s\-–—:]*\b([A-Z]{2,3}\d{3}(?:U\d+)?)(?![0-9])\s*(?:\(\s*CGHS[^)]*\))?\s*$/i);
-  if(m&&m[1].trim()){push(m[2],cleanDesc(m[1]),s);return out;}
+  let m=s.match(new RegExp('^(.*?)[\\s\\-–—:]*\\b('+CODE_SRC+')(?![0-9])\\s*(?:\\(\\s*CGHS[^)]*\\))?\\s*$','i'));
+  if(m&&m[1].trim()){push(m[2],cleanDesc(m[1]),s);if(out.length)return out;}
   // Format C: code before the description, e.g. "NS039 - STEREOTAXIC PROCEDURES"
-  m=s.match(/^\s*([A-Z]{2,3}\d{3}(?:U\d+)?)\s*[\-–—:]\s*(.+)$/i);
-  if(m){push(m[1],cleanDesc(m[2]),s);return out;}
-  // Bare code token(s) anywhere as a last resort (no description invented here).
-  const all=s.match(/\b[A-Z]{2,3}\d{3}(?:U\d+)?\b/gi);
-  if(all)all.forEach(c=>push(c,'',s));
+  m=s.match(new RegExp('^\\s*('+CODE_SRC+')\\s*[\\-–—:]\\s*(.+)$','i'));
+  if(m){push(m[1],cleanDesc(m[2]),s);if(out.length)return out;}
+  // Bare code tokens anywhere as a last resort (no description invented
+  // here). Exact catalogue keys are recognised regardless of shape;
+  // other strict pattern tokens pass through for downstream
+  // catalogue validation / Smart Search review.
+  const toks=s.toUpperCase().match(/[A-Z0-9+]+/g)||[];
+  for(const tk of toks)for(const part of tk.split('+')){if(part&&(cat(part)||CODEPAT.test(part)))push(part,'',s);}
   return out;
 }
 /* CC002 oxygen / CC003 ventilator source-line recognition (1.2.0).
@@ -283,8 +292,14 @@ function parsePortalPaste(text,batchId){
       const cells=raw.split('\t').map(c=>c.trim());
       const hm=headerIndex(cells);
       if(hm){headerMap=hm;return}
-      if(headerMap){mappedRow(cells,lineNo,raw);return}
-      scanTokens(cells.filter(c=>c!==''),lineNo,raw);return;
+      // A clipboard row may carry the serial in its own cell and the
+      // whole remaining row inside ONE combined cell (or similar).
+      // Never assume one cell == one field: flatten cells to the
+      // structural token stream for token parsing. Header mapping is
+      // used only for full-width tab rows.
+      const toks=[];for(const c of cells)if(c)for(const p of c.split(/\s+/))if(p)toks.push(p);
+      if(headerMap&&cells.length>=7){mappedRow(cells,lineNo,raw);return}
+      scanTokens(toks,lineNo,raw);return;
     }
     const toks=raw.trim().split(/\s+/);
     const low=toks.map(t=>t.toLowerCase());
@@ -312,7 +327,7 @@ const a=head.match(/Age\s*:\s*(\d+)\s*Yr\s*(\d+)\s*M/i);
 return{sum,lines,items:it,p:{bill:g(/Bill No\s*:\s*(BPL[\w-]+|\S+-\d+)/),name:g(/Name\s*:\s*((?:Mr|Mrs|Ms|Master|Baby|Dr|Smt)\b\.?.*?)(?:\s+IP No|\n)/i),age:a?`${a[1]}Y/ ${a[2]}M`:'',sex:g(/Sex\s*:\s*(Male|Female)/),ip:g(/IP No\s*:\s*(\w*\d+)/),doa:dt('Admission'),dod:dt('Discharge'),date:dt('Discharge').slice(0,10)}}}
 
 const UI={pdfGenerating:'Generating PDF…',pdfSaved:'PDF saved',pdfCancelled:'PDF save cancelled.',pdfFailed:'PDF generation failed. Please check the application logs.',backupCreating:'Creating backup…',backupCreated:'Backup created',restoreCreating:'Restoring…',restoreDone:'Restore complete. Saved bills refreshed.'};
-const W=['General','Semi Private','Private'],$=q=>document.querySelector(q),e=v=>String(v??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),money=v=>(+v||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const APP_VERSION='1.7.0',W=['General','Semi Private','Private'],$=q=>document.querySelector(q),e=v=>String(v??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),money=v=>(+v||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const blank=()=>({p:{},rows:[],items:[],pp:[],ex:[],sum:{},lines:[],off:{},del:[],pe:{},hr:{},auto:true,manualMerges:{},docId:'',pharmDisc:10,consDisc:10});
 let S={CGHS:blank(),Railway:blank()},s='CGHS',w=0,pan='',merge=false,note='',doc,hist=[],found=[],saved=[],total=0,st={top:44.2,right:11,bottom:69,left:12,paper:'A4',orient:'portrait',font:11,annex:1,hl:0,breakPos:'page'};
 let ragHits=[],ragQuery='',sysInfo=null,backups=[],fontCache=null,CR={},deletedSaved=[],savedTab='active',savedQuery='',revView='',revScheme='',revBill='',revRows=[],revHistory=[],customCodes=[],customQuery='',customForm={},codeReport=null,codeCheck={},ownerInfo=null,adminToken='',dirty=false;
@@ -329,8 +344,8 @@ function snapshotCustom(r){return r&&r.customSnapshot?{description:r.customSnaps
 function attachCustomSnapshot(r){const x=CR[String(r.code||'').toUpperCase()];if(x&&x.active!==false)r.customSnapshot={description:x.description,rates:(x.rates||[x.general_rate,x.semi_rate,x.private_rate]).slice()};return r}
 function rateFor(r){if(r.manualRate!=null&&r.manualRate!=='')return +r.manualRate||0;const sn=snapshotCustom(r);if(sn){const v=sn.rates[w];return v==null?0:+v}const v=codeInfo(r.code).rates[w];return v==null?0:+v}
 function descForRow(r,d){if(r.descOverride)return r.descOverride;const sn=snapshotCustom(r);if(sn)return sn.description;const inf=codeInfo(r.code);if(inf.desc)return inf.desc;const src=(d.items||[]).concat(d.ex||[]).find(i=>String(i.code||'').toUpperCase()==String(r.code||'').toUpperCase());return src?src.name:''}
-function add(c,q,f,by){const d=S[s],o=d.rows.find(r=>r.code==c&&r.f==(f||1));if(o){if(by=='man'){keep(o);o.ed=1;if(!o.customSnapshot)attachCustomSnapshot(o)}o.qty+=q}else d.rows.push(attachCustomSnapshot({code:c,qty:q,f:f||1,fix:!!f,nw:by=='man',au:by=='au'}))}
-function rule(){const d=S[s];if(s=='Railway')d.rows.filter(r=>isProc(r.code)&&!r.fix).sort((a,b)=>R[b.code][w+1]-R[a.code][w+1]).forEach((r,i)=>r.f=!d.auto||i==0?1:i==1?.5:.25);if(s=='CGHS'&&d.rows.some(r=>r.portal))d.rows=sortCghsPortalRows(d.rows);else d.rows.sort((a,b)=>rank(a)-rank(b))}
+function add(c,q,f,by){const d=S[s],o=d.rows.find(r=>r.code==c&&r.f==(f||1));if(o){if(c=='CC003'){o.qty=1;return}if(by=='man'){keep(o);o.ed=1;if(!o.customSnapshot)attachCustomSnapshot(o)}o.qty+=q}else d.rows.push(attachCustomSnapshot({code:c,qty:c=='CC003'?1:q,f:f||1,fix:!!f,nw:by=='man',au:by=='au'}))}
+function rule(){const d=S[s];if(s=='CGHS'&&d.rows.some(r=>r.portal))d.rows=sortCghsPortalRows(d.rows);else d.rows.sort((a,b)=>rank(a)-rank(b))}
 function words(n){const a='Zero One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve Thirteen Fourteen Fifteen Sixteen Seventeen Eighteen Nineteen'.split(' '),t='- - Twenty Thirty Forty Fifty Sixty Seventy Eighty Ninety'.split(' '),two=x=>x<20?a[x]:t[x/10|0]+(x%10?' '+a[x%10]:'');
 const N=x=>{let o=[];for(const[v,l]of[[1e7,'Crore'],[1e5,'Lakh'],[1e3,'Thousand'],[100,'Hundred']])if(x>=v){o.push(N(x/v|0)+' '+l);x%=v}if(x||!o.length)o.push(two(x));return o.join(' ')},p=Math.round(n*100);return N(p/100|0)+' Rupees'+(p%100?' and '+two(p%100)+' Paise':'')+' Only'}
 const pctOf=v=>{const x=+v;return v==null||isNaN(x)?10:Math.min(100,Math.max(0,Math.round(x*100)/100))};const fmtPct=v=>String(+pctOf(v).toFixed(2));const pharmMoney=d=>{const items=(d.items||[]).concat(d.ex||[]);const pc=items.filter(isPh).reduce((n,i)=>n+Math.round((+i.amt||0)*100),0);const cc=items.filter(isCn).reduce((n,i)=>n+Math.round((+i.amt||0)*100),0);const pp=pctOf(d.pharmDisc),cp=pctOf(d.consDisc);const pd=s=='Railway'?Math.floor(pc*pp/100+0.5):0,cd=s=='Railway'?Math.floor(cc*cp/100+0.5):0;return{pharmC:pc,consC:cc,combinedC:pc+cc,pharmPct:pp,consPct:cp,pharmDiscC:pd,consDiscC:cd,discC:pd+cd,netC:pc+cc-pd-cd}};const discDescFor=pm=>pm.pharmPct==pm.consPct?`Discount ${fmtPct(pm.pharmPct)}% Applied`:`Discount Applied: Pharmacy ${fmtPct(pm.pharmPct)}%, Consumables ${fmtPct(pm.consPct)}%`;
@@ -351,8 +366,36 @@ function procRuleRows(wardSel){
     const candQty=candRows.reduce((a,r)=>a+(+r.qty||0),0),allQty=rows.reduce((a,r)=>a+(+r.qty||0),0);
     const x={code:c,desc:wb?(wb.d||''):descForRow(rows[0],d),rate:null,qty:candRows.length?candQty:allQty,prio:null,existing:'\u2014',proposed:null,status:'',candRefs:candRows};
     if(fixRows.length)x.existing=[...new Set(fixRows.map(r=>r.f))].map(pct).join(', ');
+    // Source evidence (1.7.0): rows created from an uploaded hospital
+    // bill start unadjusted (fix=false) -- that alone proves nothing.
+    // Inspect the original source lines: a billed amount equalling
+    // rate x qty x 50%/25%, or a source rate equalling half/quarter of
+    // the selected-ward workbook rate, is a conclusive existing
+    // hospital adjustment (preserved, never re-discounted). A partial
+    // ratio matching no tier is Needs Review. Combined-code source
+    // lines are not conclusive per code and are skipped.
+    let evPreserve=null,evReview=false;
+    if(wb&&candRows.length){
+      const W=wb.r&&wb.r[wardSel]!=null?+wb.r[wardSel]:null;
+      const tolR=(a,b)=>Math.abs(a-b)<=Math.max(0.005,Math.abs(b)*0.01); // ratio tolerance
+      const tolM=(a,b)=>Math.abs(a-b)<=Math.max(1,Math.abs(b)*0.01); // rupee tolerance
+      const lineFs=new Set(),rateFs=new Set();
+      const srcItems=(d.items||[]).concat(d.ex||[]).filter(i=>!isPh(i)&&!isCn(i)&&(String(i.code||'').toUpperCase()==c||((i.codes||[]).map(v=>String(v).toUpperCase()).includes(c))));
+      for(const i of srcItems){
+        if((i.codes||[]).length>1)continue;
+        const rate=+i.rate||0,qty=+i.qty||0,amt=+i.amt||0;
+        if(!(qty>0))continue;
+        if(rate>0){const lr=amt/(rate*qty);for(const f of [1,.5,.25])if(tolR(lr,f))lineFs.add(f);if(lr<0.99&&![1,.5,.25].some(f=>tolR(lr,f)))evReview=true}
+        if(W&&W>0&&rate>0)for(const f of [.5,.25])if(tolM(rate,W*f))rateFs.add(f);
+      }
+      const allDisc=new Set([...lineFs].filter(f=>f<1).concat([...rateFs]));
+      if(allDisc.size===1)evPreserve=[...allDisc][0];
+      else if(allDisc.size>1)evReview=true;
+    }
     if(c=='CC002'||c=='CC003')x.status='Excluded \u2014 CC002/CC003 unchanged';
     else if(!wb)x.status='Not in Supplied Workbook \u2014 Unchanged';
+    else if(evReview){x.status='Existing Adjustment \u2014 Needs Review';if(!fixRows.length)x.existing='\u2014'}
+    else if(evPreserve!=null){x.status='Existing Hospital Adjustment \u2014 Preserved';if(!fixRows.length)x.existing=pct(evPreserve)}
     else if(fixRows.length&&!candRows.length)x.status=fixRows.every(r=>[1,.5,.25].includes(r.f))?'Existing Adjustment \u2014 Preserved':'Existing Adjustment \u2014 Needs Review';
     else{const rate=wb.r&&wb.r[wardSel]!=null?+wb.r[wardSel]:null;
       if(rate==null||!(rate>0))x.status='Workbook Rate Unavailable \u2014 Needs Review';
@@ -458,7 +501,7 @@ return `<div class="saved-item rgbox"><span class="badge ${h.kind=='catalogue'?'
 <p><button data-ragadd2="${i}">Add to Bill</button> <small>Nothing is added until you press this button. The original suggestion and your edits are preserved on the bill row.</small></p></div>`};
 return `<div><b>Smart Search (offline)</b><p><small>Searches the catalogue, approved mappings, this bill's pages and help documents. Suggestions are guidance only — official rates always come from the workbooks and are never invented. Edit any suggestion, then press <b>Add to Bill</b>.</small></p>${inp('id="rq"','Code, medicine/item name, or question',ragQuery)}<button id="rs">Search</button>${ragHits.map(hitHtml).join('')||'<p><small>No results yet. Run a search.</small></p>'}</div>`}
 const sysPanelHtml=()=>`<div><b>Data folder &amp; Backup</b><p><b>Owner: Vishal Chauhan Admin</b><br><small>Admin password: ${ownerInfo?(ownerInfo.passwordSet?'Set':'Not set — first-run setup required'):'Loading…'}${ownerInfo&&ownerInfo.adminSessionActive?' · Admin session active':''}</small></p>${ownerInfo&&!ownerInfo.passwordSet?`${inp('id="ownerPw1"','New owner password','','password')}${inp('id="ownerPw2"','Confirm owner password','','password')}<p><button id="ownerSetup">Set Owner Password</button></p>`:ownerInfo?`<p><button id="ownerUnlock">Unlock Admin</button> <button id="ownerLock">Lock Admin</button></p>`:''}${sysInfo?`<p><small>Data folder:<br><b>${e(sysInfo.dataDir)}</b><br>Bills: ${sysInfo.distinctBills} (${sysInfo.claimsRows} revisions) | Database: ${(sysInfo.databaseBytes/1024).toFixed(0)} KB<br>Search index: ${(sysInfo.ragIndexBytes/1024).toFixed(0)} KB | Workbooks: ${e((sysInfo.rateCatalogues||[]).join(', '))}</small></p><p><button id="bk">Create backup</button> <button id="rb">Rebuild search index</button></p>${backups.map((b,i)=>`<p><small>${e(b.name)} (${(b.size/1048576).toFixed(2)} MB)</small><br><button data-restore="${i}">Restore</button></p>`).join('')||'<p><small>No backups yet.</small></p>'}<p><small>An automatic backup is created before restore. Patient Payable never appears in generated PDFs.${sysInfo.appDir?`<br>Application folder: <b>${e(sysInfo.appDir)}</b>`: ''}${sysInfo.port?`<br>Local server port: ${sysInfo.port} (127.0.0.1)`: ''}</small></p><p><button data-exit="1">Exit Application</button> <small>Stops the local server, closes the database and releases the application folder. Saved data is preserved.</small></p>`:'<p><small>Loading...</small></p>'}</div>`;
-function toolbarHtml(b,d){return `<div class="toolbar">${['CGHS','Railway'].map(x=>`<button data-s="${x}" class="${x==s?'on':''}" title="Switch scheme">${x}</button>`).join('')}<span class="tsep"></span><label class="up" title="Upload the hospital bill PDF">Hospital bill upload<input type="file" accept=".pdf" hidden></label><select id="w" title="Ward rate selection">${W.map((x,i)=>`<option value="${i}" ${i==w?'selected':''}>${x} Ward rate</option>`).join('')}</select><span class="tsep"></span>${b('mg','Medicine merge',merge)}${s=='Railway'?b('au','Auto 100/50/25%',d.auto):''}${s=='Railway'?b('procRule','Apply Procedure 100% / 50% / 25% Rule'):''}${b('un','↶ Back')}<span class="tsep"></span>${b('sv','Save')}${b('pdf','Save PDF')}</div>`}
+function toolbarHtml(b,d){return `<div class="toolbar">${['CGHS','Railway'].map(x=>`<button data-s="${x}" class="${x==s?'on':''}" title="Switch scheme">${x}</button>`).join('')}<span class="tsep"></span><label class="up" title="Upload the hospital bill PDF">Hospital bill upload<input type="file" accept=".pdf" hidden></label><select id="w" title="Ward rate selection">${W.map((x,i)=>`<option value="${i}" ${i==w?'selected':''}>${x} Ward rate</option>`).join('')}</select><span class="tsep"></span>${b('mg','Medicine merge',merge)}${s=='Railway'?b('procRule','Apply Procedure 100% / 50% / 25% Rule'):''}${b('un','↶ Back')}<span class="tsep"></span>${b('sv','Save')}${b('pdf','Save PDF')}</div>`}
 async function ensureSys(){try{if(!sysInfo)sysInfo=await api('system/info');if(!backups.length)backups=await api('system/backups');if(!ownerInfo)ownerInfo=await api('security/status')}catch{return off()}}
 async function setNav(k){nav=k;pan=PAN_OF[k]||'';try{history.replaceState(null,'','#'+k)}catch{}
 try{if(k=='saved'){await refreshSavedLists();ownerInfo=await api('security/status')}else if(k=='code'){customCodes=await api('custom-codes?q='+encodeURIComponent(customQuery));ownerInfo=await api('security/status')}else if(k=='rates'){await refreshCodeReview()}else if(k=='data'||k=='home'){await ensureSys()}}catch{return off()}
@@ -554,7 +597,7 @@ window.addEventListener('beforeunload',ev=>{if(dirty){ev.preventDefault();ev.ret
 window.addEventListener('resize',()=>{if($('#paperPrev'))layoutPreview()});
 function draw(){renderProcPrev();pan=PAN_OF[nav]||'';const d=S[s],b=(id,l,on)=>`<button id="${id}" class="${on?'on':''}">${l}</button>`;
 const secLabel=(NAVS.find(x=>x[0]==nav)||NAVS[1])[1];
-$('header').innerHTML=`<b>GovClaim Studio</b><span class="secname">${secLabel}</span><span class="ownerpill">Owner: Vishal Chauhan Admin</span><span id="srvstat" class="srvstat">&#9679; Server running (local)</span><span class="note">${e(note)}</span><span class="sp"></span><button id="exitApp" class="exitbtn" title="Close GovClaim Studio, stop the local server and unlock the application folder">Exit Application</button>`;
+$('header').innerHTML=`<b>GovClaim Studio</b> <small style="opacity:.75">v${APP_VERSION}</small><span class="secname">${secLabel}</span><span class="ownerpill">Owner: Vishal Chauhan Admin</span><span id="srvstat" class="srvstat">&#9679; Server running (local)</span><span class="note">${e(note)}</span><span class="sp"></span><button id="exitApp" class="exitbtn" title="Close GovClaim Studio, stop the local server and unlock the application folder">Exit Application</button>`;
 $('#rail').innerHTML=NAVS.map(x=>`<button data-nav="${x[0]}" class="${nav==x[0]?'on':''}">${x[1]}</button>`).join('')+`<div class="railfoot"><small>Self-contained offline app.<br>Your data is kept in the<br><b>GovClaim Studio_Data</b><br>folder beside this application.</small></div>`;
 $('#work').className=nav=='new'?'':'full';
 if(nav=='new'){
@@ -648,7 +691,7 @@ if(id=='ownerLock'){try{await api('security/lock',{adminToken})}catch{}adminToke
 if(k.nav){await setNav(k.nav)}else if(k.s){s=k.s;note='';found=[]}else if(k.pan){pan=pan==k.pan?'':k.pan;nav=pan?(PAN_OF_INV[pan]||'new'):'new';try{if(pan=='saved'){await refreshSavedLists();ownerInfo=await api('security/status')}else if(pan=='code'){customCodes=await api('custom-codes?q='+encodeURIComponent(customQuery));ownerInfo=await api('security/status')}else if(pan=='review'){await refreshCodeReview()}else if(pan=='sys'){sysInfo=await api('system/info');backups=await api('system/backups');ownerInfo=await api('security/status')}}catch{return off()}}
 else if(k.open){try{await openClaim(k.open,false)}catch{return off()}}
 else if(k.pundo!==undefined){snap();const r=d.rows[+k.pundo];if(r&&r.portal&&r.editHistory&&r.editHistory.length){const h0=r.editHistory[0];r.code=h0.codeFrom;r.qty=h0.qtyFrom;r.portal.final_total_amount=h0.totalFrom;if(h0.descFrom==null)delete r.descOverride;else r.descOverride=h0.descFrom;delete r.customSnapshot;attachCustomSnapshot(r);r.editHistory=[];delete r.editedPortal;delete r.ed;delete r.old;d.rows=sortCghsPortalRows(d.rows);note='Correction undone \u2014 original portal values restored for '+r.code+'.'}}else if(k.del){snap();d.del.push(...d.rows.splice(k.del,1))}else if(k.back){snap();d.rows.push({...d.del.splice(k.back,1)[0],ed:1})}else if(k.off){snap();d.off[k.off]=1}
-else if(id=='mg')merge=!merge;else if(id=='au'){snap();d.auto=!d.auto;d.rows.forEach(r=>{r.fix=false;r.f=1})}
+else if(id=='mg')merge=!merge;
 else if(id=='un'){if(!hist.length)return;const[c,j]=hist.pop();s=c;Object.assign(S[s],JSON.parse(j))}
 else if(id=='sv'){if(!d.p.bill){note='Enter the Bill No. first.';return draw()}try{const j=await api('claims',{scheme:s,bill:d.p.bill,name:d.p.name,ip:d.p.ip,ward:w,total,data:{...d,printSettings:{...st}}});note=`Bill saved successfully (revision ${j.rev}).`;dirty=false}catch{return off()}}
 else if(id=='add'){const c=$('#c').value.trim().toUpperCase(),q=+$('#q').value;if(!c||!q)return;snap();add(c,q,0,'man')}

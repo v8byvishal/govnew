@@ -64,7 +64,11 @@ jobs:
             if ($page -notmatch "Exit Application") { throw "Packaged UI missing Exit Application button" }
             if ($page -notmatch "Live Paper Preview") { throw "Packaged UI missing live paper preview" }
             if ($page -notmatch "data-nav") { throw "Packaged UI missing section navigation" }
-            Write-Host "Packaged UI verified (section navigation, live preview, Exit)"
+            if ($page -notmatch "APP_VERSION='1\.7\.0'") { throw "Packaged UI is not v1.7.0" }
+            if ($page -notmatch "Load into Bill") { throw "Packaged UI missing direct Load into Bill portal import" }
+            if ($page -match "Portal import preview|Add Rows to Bill") { throw "Packaged UI contains superseded portal preview workflow" }
+            if ($page -match "Auto 100/50/25%") { throw "Packaged UI still contains removed legacy auto rule" }
+            Write-Host "Packaged UI verified (section navigation, live preview, Exit, v1.7.0 direct portal import)"
             # --- lifecycle: heartbeat + graceful shutdown exits & frees the port ---
             $hb = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:18766/api/heartbeat" -ContentType "application/json" -Body '{"clientId":"ci-smoke"}'
             if (-not $hb.ok -or $hb.clients -lt 1) { throw "Heartbeat failed" }
@@ -129,7 +133,7 @@ jobs:
         with:
           name: GovClaim-Studio-windows
           path: |
-            release/GovClaim-Studio-1.6.0-windows.zip
+            release/GovClaim-Studio-1.7.0-windows.zip
             release/SHA256SUMS.txt
             screenshots/*.png
           if-no-files-found: warn
@@ -139,7 +143,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $zip = "release/GovClaim-Studio-1.6.0-windows.zip"
+          $zip = "release/GovClaim-Studio-1.7.0-windows.zip"
           $exe = "dist/GovClaim Studio.exe"
           $zipHash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
           $exeHash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
@@ -148,9 +152,9 @@ jobs:
 
           - Unzip, then double-click **GovClaim Studio.exe**. All data is stored in the sibling **GovClaim Studio_Data** folder (created on first run, preserved across updates).
           - GovClaim Studio.exe: $((Get-Item $exe).Length) bytes, SHA-256: $exeHash
-          - GovClaim-Studio-1.6.0-windows.zip: $((Get-Item $zip).Length) bytes, SHA-256: $zipHash
+          - GovClaim-Studio-1.7.0-windows.zip: $((Get-Item $zip).Length) bytes, SHA-256: $zipHash
 
-          1.6.0 adds an optional, Railway-only Procedure 100% / 50% / 25% Rule driven by the supplied workbook `CGHS_Procedure_Codes_Gen_Semi_Private.xlsx` (SHA-256 verified; 1,580 Procedures + 46 Therapy = 1,626 unique codes, bundled read-only in the EXE). The feature is inactive by default and runs only when you click **Apply Procedure 100% / 50% / 25% Rule** on a Railway bill: choose General / Semi-Private / Private ward, review each eligible code's priority amount (selected-ward workbook rate x aggregated unadjusted quantity) and proposed percentage (highest distinct amount 100%, next 50%, rest 25%, equal amounts share a tier), then **Apply Selected Adjustments** or Cancel; Back undoes an apply. Adjustments already present in the hospital bill are preserved exactly and marked as such (unclear ones flagged Needs Review, never guessed); codes absent from the workbook - including CC001, WC001, CN002, CC002, CC003, LB068, RI066 - are never changed, and Pharmacy/Consumables/DRGU100 discounts are completely separate and untouched. Workbook rates are used only for eligibility and ranking; original hospital rates and the existing Railway engine (combined DRGU100, adjustable discounts, CC002/CC003) are unchanged, and CGHS bills are unaffected. Includes the full offline workflow (CGHS/Railway bills, bundled PDF.js, workbook rates), Saved Bills management with recycle bin, reference-format direct Save PDF, Owner Admin custom codes, Smart Search local retrieval with evidence, and backup/restore. Verify any download with `SHA256SUMS.txt`. See USER_GUIDE.md inside the ZIP.
+          1.7.0 is an engineering-audit release. CGHS portal paste now accepts every clipboard layout (full tab-separated, space-separated, and mixed serial-tab + combined-row pastes) through the same direct **Load into Bill** flow - valid rows are never rejected for formatting, serials and portal totals are preserved exactly, and codes absent from the catalogue import verbatim for review. Hospital-bill code extraction now recognises all official catalogue shapes (including four-letter implant codes, combined `CGHS-LB068+LB075+LB126-2025` strings, descriptive suffixes and PDF line-break splits) via exact catalogue lookup. On Railway the legacy automatic 100/50/25 assignment (and its reset-all behaviour) was removed from screen and PDF; stored factors are authoritative and the only procedure-adjustment path is the optional, confirmed **Apply Procedure 100% / 50% / 25% Rule** using the supplied procedure workbook (1,626 codes), which now also detects existing hospital adjustments from the billed amounts (Preserved / Needs Review - never guessed or re-applied). Ventilator charges (CC003) are billed exactly once. Includes the full offline workflow (CGHS/Railway bills, bundled PDF.js, workbook rates), Saved Bills with recycle bin, reference-format direct Save PDF, Owner Admin custom codes, Smart Search, and backup/restore. Verify any download with `SHA256SUMS.txt`. See USER_GUIDE.md inside the ZIP.
           "@
           $shotInfo = "Interface screenshots: none captured on this runner (see workflow log)."
           if (Test-Path "screenshots") {

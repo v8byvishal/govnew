@@ -376,6 +376,23 @@ class PdfOutputTests(unittest.TestCase):
         self.assertIn("One Lakh Twenty Thousand Seven Hundred Eighty "
                       "Rupees Only", after)
 
+    def test_v170_legacy_auto_flag_does_not_reassign_factors(self):
+        # 1.7.0: the legacy automatic Railway assignment was removed from
+        # screen AND PDF. A legacy saved bill with auto:true must render
+        # its STORED row factors (NS039 50%, EP092 25%, CC011 100% x2),
+        # not a catalogue re-ranking. Stored total 34,177.50; the old
+        # auto ranking would have produced 48,825.00.
+        text = self.joined("v170_legacy_auto")
+        self.assertIn("18,382.50", text)   # NS039 36765 x 1 x 50%
+        self.assertIn("3,015.00", text)    # EP092 12060 x 1 x 25%
+        self.assertIn("9,000.00", text)    # CC011 4500 x 2 x 100%
+        self.assertIn("2,700.00", text)    # CC003 once
+        self.assertIn("1,080.00", text)    # CC002 90 x 12h
+        self.assertIn("34,177.50", text)   # stored-factor total
+        self.assertNotIn("48,825.00", text)  # old auto-ranking total
+        self.assertEqual(text.count("CC003"), 1)
+        self.assertNotIn("Discount 10% Applied", text)  # no pharmacy rows
+
     def test_small_page_mode_and_no_double_count(self):
         text = self.joined("synthetic_small_page")
         self.assertIn("1,360.00", text)
@@ -389,7 +406,13 @@ class PdfOutputTests(unittest.TestCase):
         pgs = self.texts("synthetic_railway_page")
         self.assertGreaterEqual(len(pgs), 3)
         text = "\n".join(pgs)
-        self.assertIn("4,35,125.00", text)  # 1.2.0: Railway pharmacy 10% discount applied (gross 8,000 -> DRGU100 7,200)
+        # 1.7.0: the fixture stores f:1 on every row with the legacy
+        # auto:true flag. Stored factors are now authoritative, so the
+        # total is 7,32,800.00 (incl. DRGU100 7,200 after the 10%
+        # pharmacy discount). The pre-1.7.0 auto re-ranking produced
+        # 4,35,125.00 and must no longer appear.
+        self.assertIn("7,32,800.00", text)
+        self.assertNotIn("4,35,125.00", text)
         self.assertIn("PACKAGE CODE", self.norm(pgs[0]))
         annex_pages = [t for t in pgs if "RAILWAY PHARM ITEM" in t]
         self.assertGreaterEqual(len(annex_pages), 2)
