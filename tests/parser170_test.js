@@ -12,7 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '..');
-const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').replace(/\r\n/g, '\n');
 const grab = (a, b) => {
   const i = html.indexOf(a), j = html.indexOf(b, i);
   if (i < 0 || j < 0) throw new Error('block not found: ' + a);

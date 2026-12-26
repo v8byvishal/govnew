@@ -191,6 +191,11 @@ extraction changes are pure client-side functions over user-supplied text.
 | Catalogue audit (`tools/catalogue_audit.py`) | 2,594×3 verified; hashes match; 0 duplicates/mismatches except documented OG014 |
 | Windows CI (packaged EXE) | Build + smoke launch + packaged-UI greps (v1.7.0, Load into Bill present, preview/Auto absent) + heartbeat/shutdown/port-free lifecycle — see release checks |
 
+CI note: the first Windows CI run exposed a Windows-checkout CRLF sensitivity in the new
+parser harness (line-anchored regex); fixed by normalising line endings in the harness
+(mirroring `pdf_test.js`) and pinning LF via `.gitattributes`. The full suite was then
+re-verified against a CRLF-converted checkout (128 OK) before re-release.
+
 Two deliberate test-expectation updates (not weakenings): the legacy-auto assertions in
 `test_all.py` were inverted to assert the removal, and the Railway PDF fixture total now
 asserts stored factors (₹7,32,800.00) with the old re-ranked total asserted absent.
