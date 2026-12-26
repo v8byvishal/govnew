@@ -31,4 +31,6 @@ Preview aggregates quantity per distinct eligible code over its unadjusted rows 
 - Packaged EXE: Windows CI smoke launch (tag CI) — the workbook is bundled via PyInstaller datas (`resources/CGHS_Procedure_Codes_Gen_Semi_Private.xlsx`).
 
 ## Release artifacts
-- Hashes recorded after the release build (see below).
+- EXE `GovClaim.Studio.exe`: 11,513,487 bytes, SHA-256 `2ed1caf2633881d2571d5639b3e48e2ae04feee82d0167fbce26e7e015e48b70`.
+- ZIP `GovClaim-Studio-1.6.0-windows.zip`: 11,775,289 bytes, SHA-256 `7bdfd64f79712028599310fa1740fe02d69058f8c29155488dd022109f1571fe`.
+- Branch CI `51952588225`, tag CI `51952806266` — success (incl. packaged EXE smoke launch on Windows).
