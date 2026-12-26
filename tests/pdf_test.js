@@ -372,3 +372,27 @@ console.log('synthetic_merge_manual.pdf written');
   fs.writeFileSync(path.join(outDir, 'v170_legacy_auto.pdf'), generate(fx170, 'page'));
   console.log('v170 legacy-auto PDF written (stored factors authoritative)');
 }
+
+// --- v1.8.0: portal holdout exclusion + blank particulars in PDF ---
+// Hospital WC001 row is held out (portal row carries the claim); ZZ999 has
+// no description anywhere (particulars must print BLANK, code only in the
+// code column); AB123 carries a manually entered particular.
+{
+  const P = (serial, code, proc, qty, adj, total) => ({
+    source_serial_number: serial, package_code: code, package_type: 'Surgical',
+    procedure_cost: proc, stratification_cost: 'Not Available', quantity: qty,
+    package_cost: Math.round(proc * qty * 100) / 100, adjustment_factor: adj,
+    final_total_amount: total, source_row_text: '', catalogue_match_status: 'Matched',
+    source_batch_identifier: 'B180' });
+  const fx180 = { scheme: 'CGHS', ward: 0, merge: true, settings: {}, data: {
+    p: { bill: 'T180', ip: 'TEST180', name: 'TEST PATIENT', date: '01/01/2026', age: '40Y', doa: '01/01/2026', dod: '02/01/2026' },
+    rows: [
+      { code: 'WC001', qty: 4, f: 1, manualRate: 1500, portal: P(1, 'WC001', 1500, 4, 100, 6000) },
+      { code: 'WC001', qty: 4, f: 1, manualRate: 1500, au: true, holdout: true },
+      { code: 'ZZ999', qty: 2, f: 0.5, manualRate: 1234.56, portal: P(2, 'ZZ999', 1234.56, 2, 50, 1234.56) },
+      { code: 'AB123', qty: 1, f: 1, manualRate: 450, descOverride: 'Manual Particulars Text', portal: P(3, 'AB123', 450, 1, 100, 450) },
+    ],
+    items: [], ex: [], pp: [], off: {}, hr: {}, sum: {}, lines: [], manualMerges: {}, docId: 'v180-holdout', pharmDisc: 10, consDisc: 10 } };
+  fs.writeFileSync(path.join(outDir, 'v180_portal_holdout.pdf'), generate(fx180, 'page'));
+  console.log('v180 portal-holdout PDF written');
+}

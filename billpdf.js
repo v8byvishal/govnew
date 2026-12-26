@@ -216,7 +216,11 @@
     var d = data, p = d.p || {};
 
     /* --- replicate the bill calculation exactly (same as paper()) --- */
-    var rows = (d.rows || []).map(function (r) { return Object.assign({}, r); });
+    var rows = (d.rows || []).filter(function (r) { return !r.holdout; })
+      .map(function (r) { return Object.assign({}, r); });
+    /* 1.8.0: holdout rows are source records kept for inspection only
+     * (hospital row superseded by a portal row, or vice versa). They are
+     * excluded from the claim total and the PDF, exactly as on screen. */
     /* 1.7.0: the legacy automatic Railway 100/50/25 assignment was
      * removed (screen and PDF). Stored row factors are authoritative;
      * the optional supplied-workbook procedure rule is the only path
@@ -245,7 +249,15 @@
       for (var si = 0; si < sourceItems.length; si++) {
         if (String(sourceItems[si].code || '').toUpperCase() === String(r.code || '').toUpperCase()) { src = sourceItems[si].name; break; }
       }
-      var desc = r.descOverride ? r.descOverride : sn ? sn.description : x ? x[0] : cu ? cu.description : (src || 'Code not in rate list');
+      var descO = r.descOverride ? String(r.descOverride).trim() : '';
+      var codeU = String(r.code || '').trim().toUpperCase();
+      var inventedDesc = !!descO && (descO.toUpperCase() === codeU ||
+        (descO.toUpperCase().indexOf(codeU + ' (') === 0 && descO.charAt(descO.length - 1) === ')'));
+      var desc = (!inventedDesc && descO) ? descO : sn ? sn.description : x ? x[0] : cu ? cu.description
+        : (scheme === 'CGHS' && r.portal ? (src || '') : (src || 'Code not in rate list'));
+      /* 1.8.0 portal rows without any description print BLANK particulars
+       * (the app-only "Description Required" indicator never reaches the
+       * PDF; a manually entered particular above is printed instead). */
       var curCol = (scheme === 'CGHS' && r.portal)
         ? { content: fmtAdjPct(portalAdjOf(r.portal)), styles: { fontSize: 7 * sf, halign: 'right', cellPadding: { top: 1.96, bottom: 1.96, left: 0.4, right: 0.4 } } } : 'RS';
       var qtyShow = (scheme === 'CGHS' && r.portal) ? r.qty : r.qty * r.f; /* portal Qty is verbatim */

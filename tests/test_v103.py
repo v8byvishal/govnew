@@ -111,7 +111,7 @@ class SavedBillsTests(unittest.TestCase):
         con.commit(); con.close()
         store = Store(ROOT, data_dir=str(data_dir), bundle_dir=ROOT)
         info = store.info()
-        self.assertEqual(info["schemaVersion"], 3)
+        self.assertEqual(info["schemaVersion"], 4)
         self.assertEqual(info["migration"]["fromSchema"], "2")
         rows = store.list_claims("OLD2")
         self.assertEqual(len(rows), 1)
@@ -321,7 +321,7 @@ class FrontendV103Tests(unittest.TestCase):
         self.assertNotIn("data-owner", self.html)
 
     def test_saved_bill_actions_present(self):
-        for needle in ("View Bill", "Reopen Bill", "Edit Bill", "Previous Revisions",
+        for needle in ("View Bill", "Open Bill", "Edit / Revise", "Revision History",
                        "Restore This Revision", "Permanent Delete", "Recycle Bin",
                        "claims-meta/delete", "claims-meta/restore-deleted",
                        "claims-meta/permanent-delete", "claims-meta/restore-revision"):

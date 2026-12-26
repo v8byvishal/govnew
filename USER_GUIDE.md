@@ -101,6 +101,20 @@ folder together. The exact data-folder path is shown in the app under
      on the row restores the imported portal values. Or add codes
      manually with **Code + Qty** (official workbook rates). The
      Patient Details panel stays visible while you scroll the bill.
+     Pasting portal data never deletes hospital-uploaded entries:
+     when the same code exists in both sources, the panel below the
+     paste box (**Source reconciliation**) lists the match, or shows
+     conflicting quantities/amounts with **Use Portal** / **Use
+     Hospital** choices — the unused record is kept in the bill,
+     held out of the total, and never double-counted. Your exact
+     pasted text is kept in the paste box and saved with the bill as
+     source evidence (use **Clear Portal Source** to remove it
+     deliberately). If a portal code has no catalogue description,
+     its Particulars stay **blank** (marked *Description Required*
+     in the app only) — type the procedure name directly into the
+     bill; it is saved with the bill and printed in the PDF, while
+     the original pasted text is unchanged.
+     Patient Details panel stays visible while you scroll the bill.
 5. Check the flagged lines: red hospital-rate differences, edited rows
    (blue, with the previous value shown), and the *milaan*
    reconciliation against hospital department totals.
@@ -109,12 +123,31 @@ folder together. The exact data-folder path is shown in the app under
    printed bills or generated PDFs.
 7. Missing pharmacy/consumable items: use the search box (finds them in
    the current bill), or add them manually (they are highlighted).
-8. Click **Save**. Every save is a new revision; old revisions are kept.
-   Manage bills any time from **Saved Bills**: search by patient name,
-   bill number or IP/BPLIP, then **View Bill**, **Reopen Bill**,
-   **Edit Bill**, **Previous Revisions** (view/restore an older revision
-   as a new latest revision) or move a bill to the **Recycle Bin**
-   (restore it later, or permanently delete it as Owner Admin).
+8. Click **Save** (or **Save PDF**). The bill is saved first and only
+   then does the workspace clear itself and open a fresh New Bill,
+   ready for the next patient ("Bill saved successfully. A new bill is
+   ready."). If saving or PDF writing fails — or you cancel the PDF
+   location chooser — nothing is cleared and you can retry. **Save PDF**
+   also writes the PDF file to the location you choose, archives a copy
+   in `GovClaim Studio_Data/BillPDFs/`, and records the PDF path with
+   the saved bill. Reopening and saving a bill again creates a new
+   revision; old revisions are kept. Manage bills any time from
+   **Saved Bills**, which now has separate **CGHS Bills** and
+   **Railway Bills** tabs (plus the Recycle Bin): search by patient
+   name, bill number or IP/BPLIP, filter by bill date and amount, then
+   **View Bill**, **Open Bill**, **Edit / Revise**, **View PDF**,
+   **Revision History** or move a bill to the Recycle Bin (recover it
+   later, or permanently delete it as Owner Admin).
+
+   **Finance Excel Register:** every finalized bill is automatically
+   recorded in `GovClaim Studio_Data/Reports/GovClaim_Complete_Bill_Register.xlsx`
+   (Executive Summary, CGHS Bills, Railway Bills, All Bills and an
+   Upload and Processing Log). Use **Download Bill Register (Excel)**
+   on the Dashboard or in Saved Bills to download it (or export one
+   scheme / a date range). The register is regenerated from the
+   database whenever needed — it is a report, never the database
+   itself. The Dashboard also shows upload counts, finalized counts
+   and scheme-wise claim totals for Finance.
 9. Open **PDF Layout Settings** (left navigation). You will see a live
    A4 paper preview drawn with the same layout engine that writes the
    PDF: adjust the top/right/bottom/left margins by typing values or by
@@ -122,9 +155,10 @@ folder together. The exact data-folder path is shown in the app under
    Letter / Legal) and orientation, then **Save Layout Settings** (or
    **Reset to Default** for the reference hospital layout: A4 portrait,
    left 12 mm, right 11 mm, top 44.2 mm, bottom 69 mm). Then **Save PDF**
-   in New Bill — it writes the complete PDF file directly (no browser
-   Print dialog, no browser headers/footers or URLs in the file). The
-   file name is generated from the bill itself, e.g.
+   in New Bill — it writes the complete PDF file directly to the folder
+   you choose (no browser Print dialog, no browser headers/footers or
+   URLs in the file), saves the bill to the database and then opens a
+   fresh New Bill. The file name is generated from the bill itself, e.g.
    `BPLIP44061_MR._SANTOSH_KUMAR_SHARMA_33538_05-12-2026.pdf`.
 
 ## Medicine merging

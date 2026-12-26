@@ -393,6 +393,20 @@ class PdfOutputTests(unittest.TestCase):
         self.assertEqual(text.count("CC003"), 1)
         self.assertNotIn("Discount 10% Applied", text)  # no pharmacy rows
 
+    def test_v180_portal_holdout_blank_particulars(self):
+        # 1.8.0: held-out hospital source row excluded from PDF + total
+        # (₹7,684.56, not ₹13,684.56); a code without any description
+        # prints BLANK particulars (code appears once only, in the code
+        # column); a manually entered particular is printed; the
+        # app-only "Description Required" indicator never reaches PDF.
+        text = self.joined("v180_portal_holdout")
+        self.assertIn("7,684.56", text)
+        self.assertNotIn("13,684.56", text)
+        self.assertIn("Manual Particulars Text", text)
+        self.assertNotIn("Description Required", text)
+        self.assertEqual(text.count("ZZ999"), 1)
+        self.assertEqual(text.count("WC001"), 1)
+
     def test_small_page_mode_and_no_double_count(self):
         text = self.joined("synthetic_small_page")
         self.assertIn("1,360.00", text)
@@ -577,8 +591,9 @@ class PrintPathInvariantTests(unittest.TestCase):
         self.assertNotIn("Different Source Rates", self.html)
 
     def test_saved_bills_and_owner_ui(self):
-        for label in ("View Bill", "Reopen Bill", "Edit Bill", "Previous Revisions",
-                      "Restore Bill", "Permanent Delete", "Recycle Bin"):
+        for label in ("View Bill", "Open Bill", "Edit / Revise", "Revision History",
+                      "Recover Deleted Bill", "Permanent Delete", "Recycle Bin",
+                      "CGHS Bills", "Railway Bills", "Download Bill Register (Excel)"):
             self.assertIn(label, self.html)
         self.assertIn("Owner: Vishal Chauhan Admin", self.html)
         self.assertNotIn('id="ownerName"', self.html)
@@ -593,7 +608,7 @@ class PrintPathInvariantTests(unittest.TestCase):
         self.assertIn("UI.pdfFailed", self.html)
         self.assertIn("UI.pdfGenerating", self.html)
         self.assertIn("PDF generation failed. Please check the application logs.", self.html)
-        self.assertIn("Bill saved successfully (revision ${j.rev}).", self.html)
+        self.assertIn("Bill saved successfully. A new bill is ready.", self.html)  # 1.8.0 finalize+reset
         self.assertIn("Load into Bill", self.html)
         self.assertIn("Rebuild search index", self.html)
         for tok in ("nahi bana", "ho gaya", "ban raha", "karein", "banayein", "dabayein",

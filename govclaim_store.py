@@ -36,10 +36,11 @@ from xlsx_rates import merged_catalogue
 APP_NAME = "GovClaim Studio"
 OWNER_NAME = "Vishal Chauhan Admin"  # fixed by design; never user-editable
 DATA_DIR_NAME = "GovClaim Studio_Data"
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 SUBDIRS = ["Database", "RateCatalogues", "Documents", "Backups", "RAG",
-           "RAG/Sources", "Logs", "Configuration", "Cache", "Cache/Temp"]
+           "RAG/Sources", "Logs", "Configuration", "Cache", "Cache/Temp",
+           "Reports", "BillPDFs"]
 
 PASSWORD_MIN_LENGTH = 8
 PASSWORD_PBKDF2_ITERATIONS = 310_000
@@ -217,7 +218,8 @@ class Store:
             # Column additions for older databases (no-op on fresh ones).
             cols = {r[1] for r in c.execute("PRAGMA table_info(claims)")}
             for col, decl in (("bill_date", "TEXT"), ("deleted_at", "TEXT"),
-                              ("deleted_reason", "TEXT")):
+                              ("deleted_reason", "TEXT"), ("pdf_path", "TEXT"),
+                              ("pdf_rel", "TEXT"), ("uid", "TEXT")):
                 if col not in cols:
                     c.execute(f"ALTER TABLE claims ADD COLUMN {col} {decl}")
             # Approved-mapping metadata (1.2.0): original description, an
@@ -242,6 +244,20 @@ class Store:
             c.execute("CREATE INDEX IF NOT EXISTS idx_documents_bill ON documents(bill, scheme)")
             c.execute("CREATE INDEX IF NOT EXISTS idx_custom_codes_active ON custom_codes(active, code)")
             c.execute("CREATE INDEX IF NOT EXISTS idx_audit_at ON audit(at DESC)")
+            # v1.8.0: append-only upload/processing log for the Finance
+            # register. Every hospital-PDF upload attempt is one row;
+            # linking to a finalized bill (by source hash) fills
+            # bill_uid/finalized_at without rewriting history. Retries of
+            # the same document are separate attempts sharing one hash.
+            c.execute("""CREATE TABLE IF NOT EXISTS upload_log(
+                id INTEGER PRIMARY KEY, hash TEXT, filename TEXT, scheme TEXT,
+                uploaded_at TEXT, status TEXT, bill_uid TEXT, bill_number TEXT,
+                pdf_rel TEXT, finalized_at TEXT)""")
+            c.execute("CREATE INDEX IF NOT EXISTS idx_upload_hash ON upload_log(hash)")
+            c.execute("CREATE INDEX IF NOT EXISTS idx_upload_at ON upload_log(uploaded_at)")
+            c.execute("CREATE INDEX IF NOT EXISTS idx_claims_uid ON claims(uid)")
+            # Backfill stable bill UID (scheme:bill) for pre-v1.8 rows.
+            c.execute("UPDATE claims SET uid=scheme||':'||bill WHERE uid IS NULL OR uid=''")
             # Backfill bill_date for pre-v3 rows from their saved JSON.
             pending = c.execute(
                 "SELECT id, data FROM claims WHERE bill_date IS NULL OR bill_date=''").fetchall()
@@ -460,7 +476,7 @@ class Store:
         with self.connect() as c:
             rows = c.execute(
                 f"""SELECT id, at, scheme, bill, name, ip, ward, total, rev,
-                           bill_date, deleted_at, deleted_reason
+                           bill_date, deleted_at, deleted_reason, pdf_path, pdf_rel, uid
                     FROM claims
                     WHERE id IN (SELECT MAX(id) FROM claims GROUP BY scheme, bill)
                     {deleted_clause}
@@ -483,7 +499,7 @@ class Store:
     def claim_revisions(self, scheme, bill):
         with self.connect() as c:
             rows = c.execute(
-                """SELECT id, at, rev, total, bill_date, deleted_at
+                """SELECT id, at, rev, total, bill_date, deleted_at, pdf_path, pdf_rel, uid
                    FROM claims WHERE scheme=? AND bill=? ORDER BY rev""",
                 (scheme, bill)).fetchall()
         return [dict(r) for r in rows]
@@ -533,11 +549,13 @@ class Store:
                 "SELECT COALESCE(MAX(rev),0) FROM claims WHERE scheme=? AND bill=?",
                 (obj["scheme"], obj["bill"])).fetchone()[0] + 1
             c.execute(
-                """INSERT INTO claims(at,scheme,bill,name,ip,ward,total,rev,data,bill_date,deleted_at)
-                   VALUES(?,?,?,?,?,?,?,?,?,?,NULL)""",
+                """INSERT INTO claims(at,scheme,bill,name,ip,ward,total,rev,data,bill_date,deleted_at,pdf_path,pdf_rel,uid)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,NULL,?,?,?)""",
                 (_now(), obj["scheme"], obj["bill"], obj.get("name"), obj.get("ip"),
                  obj["ward"], obj["total"], rev,
-                 json.dumps(data, ensure_ascii=False), bill_date or None))
+                 json.dumps(data, ensure_ascii=False), bill_date or None,
+                 obj.get("pdfPath") or None, obj.get("pdfRel") or None,
+                 f"{obj['scheme']}:{obj['bill']}"))
             for row in data.get("rows", []):
                 old = row.get("old") or {}
                 if old.get("code") and row.get("code") and old["code"] != row["code"]:
@@ -549,6 +567,200 @@ class Store:
         self.audit(audit_action, f"{obj['scheme']}/{obj['bill']}", detail)
         self.log(f"claim saved scheme={obj['scheme']} rev={rev}")
         return rev
+
+    # ---- v1.8.0: filtered saved-bill listing, upload log, register, stats ----
+    def _claims_where(self, q="", include_deleted=False, scheme="",
+                      date_from="", date_to="", min_total=None, max_total=None):
+        clauses, params = [], []
+        if not include_deleted:
+            clauses.append("deleted_at IS NULL")
+        if scheme in ("CGHS", "Railway"):
+            clauses.append("scheme=?")
+            params.append(scheme)
+        like = self._like_pattern(q)
+        clauses.append("""(lower(bill) LIKE lower(?) ESCAPE '\\'
+                          OR lower(name) LIKE lower(?) ESCAPE '\\'
+                          OR lower(ip) LIKE lower(?) ESCAPE '\\')""")
+        params += [like, like, like]
+        # Bill-date range: normalize dd/mm/yyyy cells in SQL; ISO cells pass through.
+        norm = ("CASE WHEN bill_date GLOB '[0-9][0-9]/[0-9][0-9]/[0-9][0-9][0-9][0-9]' "
+                "THEN substr(bill_date,7,4)||'-'||substr(bill_date,4,2)||'-'||substr(bill_date,1,2) "
+                "ELSE bill_date END")
+        if date_from:
+            clauses.append(f"{norm}>=?")
+            params.append(date_from)
+        if date_to:
+            clauses.append(f"{norm}<=?")
+            params.append(date_to)
+        if min_total is not None:
+            clauses.append("total>=?")
+            params.append(float(min_total))
+        if max_total is not None:
+            clauses.append("total<=?")
+            params.append(float(max_total))
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        return where, params
+
+    def claims_page(self, q="", include_deleted=False, scheme="", date_from="",
+                    date_to="", min_total=None, max_total=None, limit=100, offset=0):
+        """Latest revision per bill with filters + total count (for paging)."""
+        try:
+            limit = max(1, min(int(limit or 100), 500))
+            offset = max(0, int(offset or 0))
+        except (TypeError, ValueError):
+            limit, offset = 100, 0
+        where, params = self._claims_where(q, include_deleted, scheme,
+                                           date_from, date_to, min_total, max_total)
+        inner = where[len(" WHERE "):] if where.startswith(" WHERE ") else where
+        base = ("FROM claims WHERE id IN (SELECT MAX(id) FROM claims GROUP BY scheme, bill)"
+                + (f" AND ({inner})" if inner else ""))
+        with self.connect() as c:
+            total = c.execute(f"SELECT COUNT(*) {base}", params).fetchone()[0]
+            rows = c.execute(
+                f"""SELECT id, at, scheme, bill, name, ip, ward, total, rev,
+                           bill_date, deleted_at, deleted_reason, pdf_path, pdf_rel, uid
+                    {base} ORDER BY id DESC LIMIT ? OFFSET ?""",
+                params + [limit, offset]).fetchall()
+        return {"total": total, "offset": offset, "limit": limit,
+                "items": [dict(r) for r in rows]}
+
+    def next_rev(self, scheme, bill):
+        with self.connect() as c:
+            return c.execute(
+                "SELECT COALESCE(MAX(rev),0) FROM claims WHERE scheme=? AND bill=?",
+                (scheme, bill)).fetchone()[0] + 1
+
+    def log_upload(self, file_hash, filename, scheme):
+        """Record one hospital-PDF upload attempt. Returns the log id."""
+        with self.connect() as c:
+            cur = c.execute(
+                """INSERT INTO upload_log(hash,filename,scheme,uploaded_at,status)
+                   VALUES(?,?,?,?,?)""",
+                (file_hash or "", filename or "", scheme or "", _now(), "uploaded"))
+            return cur.lastrowid
+
+    def link_upload(self, file_hash, uid, bill_number, pdf_rel=None):
+        """Attach the latest attempt with this hash to a finalized bill."""
+        if not file_hash:
+            return False
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT id FROM upload_log WHERE hash=? ORDER BY id DESC LIMIT 1",
+                (file_hash,)).fetchone()
+            if not row:
+                return False
+            c.execute(
+                """UPDATE upload_log SET status='finalized', bill_uid=?,
+                   bill_number=?, pdf_rel=COALESCE(?,pdf_rel), finalized_at=?
+                   WHERE id=?""",
+                (uid, bill_number or "", pdf_rel, _now(), row[0]))
+            return True
+
+    def upload_rows(self):
+        with self.connect() as c:
+            rows = c.execute(
+                """SELECT id, hash, filename, scheme, uploaded_at, status,
+                          bill_uid, bill_number, pdf_rel, finalized_at
+                   FROM upload_log ORDER BY id""").fetchall()
+        return [dict(r) for r in rows]
+
+    def register_data(self):
+        """Latest revision per bill (all, incl. deleted flag) + upload log.
+
+        Patient dates (DOA/DOD) are read from the saved JSON; amounts come
+        from the authoritative claims.total column.
+        """
+        with self.connect() as c:
+            rows = c.execute(
+                """SELECT id, at, scheme, bill, name, ip, ward, total, rev,
+                          bill_date, deleted_at, pdf_path, pdf_rel, uid, data
+                   FROM claims
+                   WHERE id IN (SELECT MAX(id) FROM claims GROUP BY scheme, bill)
+                   ORDER BY at, id""").fetchall()
+        bills = []
+        for r in rows:
+            d = dict(r)
+            data_raw = d.pop("data", None)
+            p = {}
+            try:
+                p = (json.loads(data_raw or "{}").get("p") or {})
+            except Exception:
+                p = {}
+            d["doa"] = p.get("doa") or ""
+            d["dod"] = p.get("dod") or ""
+            d["uid"] = d.get("uid") or f"{d['scheme']}:{d['bill']}"
+            # Railway register extras, mirrored exactly from the UI
+            # pharmMoney() cents maths (half-up discounts, one DRGU100).
+            d["drgu100"] = 0.0
+            d["pharm_disc"] = 10.0
+            d["cons_disc"] = 10.0
+            if d.get("scheme") == "Railway":
+                try:
+                    full = json.loads(data_raw or "{}")
+                except Exception:
+                    full = {}
+                def _pct(v):
+                    try:
+                        x = float(v)
+                    except (TypeError, ValueError):
+                        return 10.0
+                    return min(100.0, max(0.0, round(x * 100) / 100))
+                items = (full.get("items") or []) + (full.get("ex") or [])
+                import math as _math
+                pc = sum(int(round(float(i.get("amt") or 0) * 100))
+                         for i in items if "pharmacy" in str(i.get("dept") or "").lower())
+                cc = sum(int(round(float(i.get("amt") or 0) * 100))
+                         for i in items if "consumable" in str(i.get("dept") or "").lower())
+                pp, cp = _pct(full.get("pharmDisc")), _pct(full.get("consDisc"))
+                pd = int(_math.floor(pc * pp / 100 + 0.5))
+                cd = int(_math.floor(cc * cp / 100 + 0.5))
+                d["pharm_disc"], d["cons_disc"] = pp, cp
+                d["drgu100"] = (pc + cc - pd - cd) / 100.0
+            bills.append(d)
+        return {"bills": bills, "uploads": self.upload_rows()}
+
+    def stats(self):
+        """Dashboard/Finance statistics from authoritative tables only."""
+        reg = self.register_data()
+        bills = reg["bills"]
+        uploads = reg["uploads"]
+        active = [b for b in bills if not b.get("deleted_at")]
+        by_scheme = {}
+        monthly = {}
+        for b in active:
+            sc = b["scheme"]
+            s = by_scheme.setdefault(sc, {"count": 0, "amount": 0.0})
+            s["count"] += 1
+            s["amount"] = round(s["amount"] + float(b["total"] or 0), 2)
+            month = str(b["at"] or "")[:7]
+            if len(month) == 7:
+                m = monthly.setdefault(month, {"month": month, "CGHS": 0,
+                                                "Railway": 0, "CGHS_amt": 0.0,
+                                                "Railway_amt": 0.0})
+                m[sc] += 1
+                m[sc + "_amt"] = round(m[sc + "_amt"] + float(b["total"] or 0), 2)
+        recent = [{"scheme": b["scheme"], "bill": b["bill"], "name": b["name"],
+                   "total": b["total"], "at": b["at"], "rev": b["rev"]}
+                  for b in sorted(active, key=lambda x: x["id"], reverse=True)[:5]]
+        return {
+            "uploads": {"total": len(uploads),
+                        "finalized": sum(1 for u in uploads if u["status"] == "finalized"),
+                        "pending": sum(1 for u in uploads if u["status"] != "finalized")},
+            "finalized_bills": {"total": len(active),
+                                "cghs": by_scheme.get("CGHS", {"count": 0, "amount": 0.0}),
+                                "railway": by_scheme.get("Railway", {"count": 0, "amount": 0.0})},
+            "deleted_bills": len(bills) - len(active),
+            "monthly": [monthly[k] for k in sorted(monthly)][-12:],
+            "recent": recent,
+        }
+
+    def update_latest_pdf(self, scheme, bill, pdf_path, pdf_rel):
+        """Point the newest revision of a bill at its archived PDF."""
+        with self.connect() as c:
+            c.execute(
+                """UPDATE claims SET pdf_path=?, pdf_rel=?
+                   WHERE id=(SELECT MAX(id) FROM claims WHERE scheme=? AND bill=?)""",
+                (pdf_path or None, pdf_rel or None, scheme, bill))
 
     def restore_revision(self, claim_id):
         """Restore an earlier revision as a NEW latest revision.

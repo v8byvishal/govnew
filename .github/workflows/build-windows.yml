@@ -21,7 +21,7 @@ jobs:
         with:
           node-version: "20"
       - name: Install pypdf (extract generated PDF text in tests)
-        run: python -m pip install "pypdf>=5"
+        run: python -m pip install "pypdf>=5" openpyxl
       - name: Install PyInstaller (build machine only; not needed by end users)
         run: python -m pip install pyinstaller
       - name: Verify workbook rates against the embedded table
@@ -64,11 +64,20 @@ jobs:
             if ($page -notmatch "Exit Application") { throw "Packaged UI missing Exit Application button" }
             if ($page -notmatch "Live Paper Preview") { throw "Packaged UI missing live paper preview" }
             if ($page -notmatch "data-nav") { throw "Packaged UI missing section navigation" }
-            if ($page -notmatch "APP_VERSION='1\.7\.0'") { throw "Packaged UI is not v1.7.0" }
+            if ($page -notmatch "APP_VERSION='1\.8\.0'") { throw "Packaged UI is not v1.8.0" }
+            if ($page -notmatch "Download Bill Register \(Excel\)") { throw "Packaged UI missing Bill Register download" }
+            if ($page -notmatch "Clear Portal Source") { throw "Packaged UI missing Clear Portal Source" }
+            if ($page -notmatch "Description Required") { throw "Packaged UI missing blank-particulars workflow" }
+            if ($page -notmatch "Bill saved successfully\. A new bill is ready\.") { throw "Packaged UI missing finalize-and-reset workflow" }
             if ($page -notmatch "Load into Bill") { throw "Packaged UI missing direct Load into Bill portal import" }
             if ($page -match "Portal import preview|Add Rows to Bill") { throw "Packaged UI contains superseded portal preview workflow" }
             if ($page -match "Auto 100/50/25%") { throw "Packaged UI still contains removed legacy auto rule" }
-            Write-Host "Packaged UI verified (section navigation, live preview, Exit, v1.7.0 direct portal import)"
+            Write-Host "Packaged UI verified (section navigation, live preview, Exit, v1.8.0 finalize workflow + register)"
+            $regTmp = Join-Path $env:TEMP "govclaim-register-smoke.xlsx"
+            Invoke-WebRequest -Uri "http://127.0.0.1:18766/api/register/download" -OutFile $regTmp
+            $regHead = [System.IO.File]::ReadAllBytes($regTmp)[0..1]
+            if ($regHead[0] -ne 0x50 -or $regHead[1] -ne 0x4B) { throw "Bill Register download is not a valid XLSX (PK header missing)" }
+            Write-Host "Packaged Bill Register download verified (XLSX generated from database)"
             # --- lifecycle: heartbeat + graceful shutdown exits & frees the port ---
             $hb = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:18766/api/heartbeat" -ContentType "application/json" -Body '{"clientId":"ci-smoke"}'
             if (-not $hb.ok -or $hb.clients -lt 1) { throw "Heartbeat failed" }
@@ -133,7 +142,7 @@ jobs:
         with:
           name: GovClaim-Studio-windows
           path: |
-            release/GovClaim-Studio-1.7.0-windows.zip
+            release/GovClaim-Studio-1.8.0-windows.zip
             release/SHA256SUMS.txt
             screenshots/*.png
           if-no-files-found: warn
@@ -143,7 +152,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $zip = "release/GovClaim-Studio-1.7.0-windows.zip"
+          $zip = "release/GovClaim-Studio-1.8.0-windows.zip"
           $exe = "dist/GovClaim Studio.exe"
           $zipHash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
           $exeHash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
@@ -152,9 +161,9 @@ jobs:
 
           - Unzip, then double-click **GovClaim Studio.exe**. All data is stored in the sibling **GovClaim Studio_Data** folder (created on first run, preserved across updates).
           - GovClaim Studio.exe: $((Get-Item $exe).Length) bytes, SHA-256: $exeHash
-          - GovClaim-Studio-1.7.0-windows.zip: $((Get-Item $zip).Length) bytes, SHA-256: $zipHash
+          - GovClaim-Studio-1.8.0-windows.zip: $((Get-Item $zip).Length) bytes, SHA-256: $zipHash
 
-          1.7.0 is an engineering-audit release. CGHS portal paste now accepts every clipboard layout (full tab-separated, space-separated, and mixed serial-tab + combined-row pastes) through the same direct **Load into Bill** flow - valid rows are never rejected for formatting, serials and portal totals are preserved exactly, and codes absent from the catalogue import verbatim for review. Hospital-bill code extraction now recognises all official catalogue shapes (including four-letter implant codes, combined `CGHS-LB068+LB075+LB126-2025` strings, descriptive suffixes and PDF line-break splits) via exact catalogue lookup. On Railway the legacy automatic 100/50/25 assignment (and its reset-all behaviour) was removed from screen and PDF; stored factors are authoritative and the only procedure-adjustment path is the optional, confirmed **Apply Procedure 100% / 50% / 25% Rule** using the supplied procedure workbook (1,626 codes), which now also detects existing hospital adjustments from the billed amounts (Preserved / Needs Review - never guessed or re-applied). Ventilator charges (CC003) are billed exactly once. Includes the full offline workflow (CGHS/Railway bills, bundled PDF.js, workbook rates), Saved Bills with recycle bin, reference-format direct Save PDF, Owner Admin custom codes, Smart Search, and backup/restore. Verify any download with `SHA256SUMS.txt`. See USER_GUIDE.md inside the ZIP.
+          1.8.0 completes the final-bill workflow. CGHS portal paste now preserves hospital-uploaded entries and your exact pasted text: same-code hospital records are reconciled against portal rows (matched, or conflicting quantities/amounts shown for your choice) without ever being deleted or double-counted, and raw paste batches are saved with the bill (Clear Portal Source removes them explicitly). Portal codes without a catalogue description keep their code, rate, quantity, adjustment and portal total with a BLANK Particulars field you can type into in the bill (an app-only "Description Required" indicator never reaches the PDF). Save and Save PDF are now staged finalizations for both schemes: data is stored (and, for Save PDF, the PDF file written to your chosen folder and archived under BillPDFs/ with its path recorded) BEFORE the workspace resets to a fresh New Bill; cancellations and failures leave everything intact for retry. Saved Bills is split into separate CGHS Bills and Railway Bills tabs with search, bill-date and amount filters, revision/status display and View PDF. A professional Finance Excel Register (GovClaim_Complete_Bill_Register.xlsx in GovClaim Studio_Data/Reports/) is maintained automatically from the database — Executive Summary, CGHS Bills, Railway Bills, All Bills and an Upload & Processing Log with retry-safe source-hash tracking — downloadable from the Dashboard. Includes the full offline workflow, bundled PDF.js, workbook rates, the optional Railway procedure rule, Owner Admin custom codes, Smart Search, and backup/restore. Verify any download with `SHA256SUMS.txt`. See USER_GUIDE.md inside the ZIP.
           "@
           $shotInfo = "Interface screenshots: none captured on this runner (see workflow log)."
           if (Test-Path "screenshots") {

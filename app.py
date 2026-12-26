@@ -27,8 +27,10 @@ from urllib.parse import urlparse, parse_qs, unquote
 
 from govclaim_store import DATA_DIR_NAME, Store
 from govclaim_rag import Rag
+import base64 as _base64
+import bill_register as _register
 
-VERSION = "1.7.0"
+VERSION = "1.8.0"
 WORKBOOK_NAMES = ["Cghs_Rate_GENERAL_WARD.xlsx", "CGHS_SEMI_PRIVATE_WARD.xlsx",
                   "CGHS_PRIVATE_WARD.xlsx"]
 MAX_BODY = 64 * 1024 * 1024  # 64 MB hard cap for uploads
@@ -410,10 +412,48 @@ def make_handler(app):
                 if path == "/api/settings":
                     return self.send_json(store.get_settings())
                 if path == "/api/claims":
+                    deleted = query.get("deleted", [""])[0] in ("1", "true", "True")
+                    if "page" in query:
+                        def _num(name):
+                            try:
+                                return float(query.get(name, [""])[0])
+                            except (TypeError, ValueError):
+                                return None
+                        return self.send_json(store.claims_page(
+                            q=query.get("q", [""])[0], include_deleted=deleted,
+                            scheme=query.get("scheme", [""])[0],
+                            date_from=query.get("from", [""])[0],
+                            date_to=query.get("to", [""])[0],
+                            min_total=_num("min"), max_total=_num("max"),
+                            limit=query.get("limit", ["100"])[0],
+                            offset=query.get("offset", ["0"])[0]))
                     return self.send_json(store.list_claims(
-                        query.get("q", [""])[0],
-                        include_deleted=query.get("deleted", [""])[0] in ("1", "true", "True"),
+                        query.get("q", [""])[0], include_deleted=deleted,
                         limit=query.get("limit", ["100"])[0]))
+                if path == "/api/stats":
+                    return self.send_json(store.stats())
+                if path == "/api/register/download":
+                    import datetime as _dt
+                    def _pdate(name):
+                        try:
+                            return _dt.datetime.strptime(
+                                query.get(name, [""])[0], "%Y-%m-%d").date()
+                        except (TypeError, ValueError):
+                            return None
+                    scheme_q = query.get("scheme", [""])[0] or None
+                    if scheme_q not in (None, "CGHS", "Railway"):
+                        scheme_q = None
+                    d_from, d_to = _pdate("from"), _pdate("to")
+                    if scheme_q is None and d_from is None and d_to is None:
+                        target = _refresh_register(store)
+                        return self.send_file(target, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                    blob = _register.build_register(
+                        store.register_data(), scheme=scheme_q,
+                        date_from=d_from, date_to=d_to)
+                    return _send_bytes(
+                        self, blob,
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        _register.register_filename(scheme_q))
                 if path == "/api/security/status":
                     return self.send_json(store.owner_status())
                 if path == "/api/custom-codes":
@@ -483,7 +523,83 @@ def make_handler(app):
                     return self.send_json({})
                 if path == "/api/claims":
                     rev = store.save_claim(obj)
+                    store.link_upload(obj.get("uploadHash", ""),
+                                      f"{obj['scheme']}:{obj['bill']}", obj["bill"])
+                    _refresh_register_quiet(store)
                     return self.send_json({"rev": rev})
+                if path == "/api/uploads":
+                    log_id = store.log_upload(obj.get("hash", ""),
+                                               obj.get("filename", ""),
+                                               obj.get("scheme", ""))
+                    return self.send_json({"ok": True, "id": log_id})
+                if path == "/api/register/regenerate":
+                    target = _refresh_register(store)
+                    return self.send_json({"ok": True, "path": str(target),
+                                           "bytes": target.stat().st_size})
+                if path == "/api/finalize-pdf":
+                    try:
+                        pdf_bytes = _base64.b64decode(obj.get("pdfB64") or "", validate=False)
+                    except Exception:
+                        return self.send_json({"error": "PDF data is not valid base64"}, 400)
+                    if len(pdf_bytes) < 5 or not pdf_bytes.startswith(b"%PDF"):
+                        return self.send_json({"error": "PDF data does not look like a PDF"}, 400)
+                    scheme_q = obj.get("scheme", "")
+                    bill_q = str(obj.get("bill") or "")
+                    if scheme_q not in ("CGHS", "Railway") or not bill_q.strip():
+                        return self.send_json({"error": "scheme and bill number are required"}, 400)
+                    rev_pred = store.next_rev(scheme_q, bill_q)
+                    stem = f"{scheme_q}_{_safe_bill_stem(bill_q)}_rev{rev_pred}"
+                    pdf_dir = Path(store.data_dir) / "BillPDFs"
+                    pdf_dir.mkdir(parents=True, exist_ok=True)
+                    rel = f"BillPDFs/{stem}.pdf"
+                    final_path = Path(store.data_dir) / rel
+                    tmp_path = pdf_dir / f".{stem}.tmp-{os.getpid()}"
+                    final_created = False
+                    try:
+                        tmp_path.write_bytes(pdf_bytes)
+                        os.replace(tmp_path, final_path)
+                        final_created = True
+                        # Verify the archived file exists and is readable.
+                        check = final_path.read_bytes()[:5]
+                        if check != b"%PDF-" or final_path.stat().st_size != len(pdf_bytes):
+                            raise ValueError("archived PDF verification failed")
+                    except Exception as exc:
+                        try:
+                            tmp_path.unlink(missing_ok=True)
+                        except Exception:
+                            pass
+                        return self.send_json({"error": f"Could not store the PDF file: {exc}"}, 500)
+                    claim = {
+                        "scheme": scheme_q, "bill": bill_q,
+                        "name": obj.get("name"), "ip": obj.get("ip"),
+                        "ward": obj.get("ward"), "total": obj.get("total"),
+                        "data": obj.get("data") or {},
+                        "pdfPath": obj.get("pdfLocation") or rel,
+                        "pdfRel": rel,
+                    }
+                    try:
+                        rev = store.save_claim(claim)
+                    except Exception as exc:
+                        if final_created:
+                            try:
+                                final_path.unlink(missing_ok=True)
+                            except Exception:
+                                pass
+                        return self.send_json(
+                            {"error": f"Could not save the bill: {exc}"}, 500)
+                    if rev != rev_pred:
+                        actual_rel = f"BillPDFs/{scheme_q}_{_safe_bill_stem(bill_q)}_rev{rev}.pdf"
+                        try:
+                            os.replace(final_path, Path(store.data_dir) / actual_rel)
+                            rel = actual_rel
+                        except Exception:
+                            pass
+                    store.update_latest_pdf(scheme_q, bill_q,
+                                            claim["pdfPath"], rel)
+                    store.link_upload(obj.get("uploadHash", ""),
+                                      f"{scheme_q}:{bill_q}", bill_q, rel)
+                    _refresh_register_quiet(store)
+                    return self.send_json({"ok": True, "rev": rev, "pdfRel": rel})
                 if path == "/api/security/setup":
                     return self.send_json(store.setup_owner_password(obj.get("password", "")))
                 if path == "/api/security/verify":
@@ -509,11 +625,15 @@ def make_handler(app):
                 if path == "/api/codes/check":
                     return self.send_json(store.check_codes(obj.get("codes") or []))
                 if path == "/api/claims-meta/delete":
-                    return self.send_json(store.delete_claim_to_recycle(
-                        obj.get("scheme", ""), obj.get("bill", ""), obj.get("reason", "")))
+                    out = store.delete_claim_to_recycle(
+                        obj.get("scheme", ""), obj.get("bill", ""), obj.get("reason", ""))
+                    _refresh_register_quiet(store)
+                    return self.send_json(out)
                 if path == "/api/claims-meta/restore-deleted":
-                    return self.send_json(store.restore_claim_from_recycle(
-                        obj.get("scheme", ""), obj.get("bill", "")))
+                    out = store.restore_claim_from_recycle(
+                        obj.get("scheme", ""), obj.get("bill", ""))
+                    _refresh_register_quiet(store)
+                    return self.send_json(out)
                 if path == "/api/claims-meta/permanent-delete":
                     store.authorize_admin(admin_token=obj.get("adminToken"),
                                           password=obj.get("password"))
@@ -887,6 +1007,51 @@ def selftest(data_dir):
     ok = all(c["ok"] for c in checks)
     print(json.dumps({"ok": ok, "dataDir": str(data_dir), "checks": checks}, indent=2))
     return 0 if ok else 1
+
+
+def _register_path(store):
+    reports = Path(store.data_dir) / "Reports"
+    reports.mkdir(parents=True, exist_ok=True)
+    return reports / "GovClaim_Complete_Bill_Register.xlsx"
+
+
+def _refresh_register(store):
+    """Regenerate the Finance register workbook atomically from the DB."""
+    data = store.register_data()
+    blob = _register.build_register(data)
+    target = _register_path(store)
+    tmp = target.with_suffix(".tmp.xlsx")
+    tmp.write_bytes(blob)
+    os.replace(tmp, target)
+    return target
+
+
+def _refresh_register_quiet(store):
+    try:
+        _refresh_register(store)
+    except Exception as exc:  # register is derived output; never block a save
+        try:
+            store.log(f"bill register refresh failed: {exc}")
+        except Exception:
+            pass
+
+
+def _send_bytes(handler, blob, ctype, filename=None):
+    handler.send_response(200)
+    handler.send_header("Content-Type", ctype)
+    handler.send_header("Cache-Control", "no-store")
+    handler.send_header("Content-Length", str(len(blob)))
+    if filename:
+        handler.send_header("Content-Disposition",
+                            f'attachment; filename="{filename}"')
+    handler.end_headers()
+    handler.wfile.write(blob)
+
+
+def _safe_bill_stem(bill):
+    import re as _re
+    stem = _re.sub(r"[^A-Za-z0-9._-]+", "_", str(bill or "")).strip("._")
+    return stem or "bill"
 
 
 def main(argv=None):
