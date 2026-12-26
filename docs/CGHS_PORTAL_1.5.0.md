@@ -17,5 +17,6 @@ Released 2026-12-26. CGHS-only; Railway behaviour is unchanged.
 Railway combined DRGU100, adjustable discounts, CC002/CC003, ordering and PDF are untouched; official workbooks, Saved Bills/revisions, Custom Codes, Smart Search, Persistent Data Folder, backup/restore and offline operation are unchanged. Portal values are never re-adjusted or re-priced except through explicit user qty corrections (which use the unchanged portal Procedure Cost and Adjustment Factor).
 
 ## Release artifacts
-- EXE/ZIP hashes: see the v1.5.0 GitHub release (`SHA256SUMS.txt`).
-- Branch/tag CI ids recorded here after the release build.
+- EXE `GovClaim.Studio.exe`: 11,409,280 bytes, SHA-256 `14eed8f2d44a050867e89b89d920ff4074d1320f3ffcf83b9227e8f4ca514bf5`.
+- ZIP `GovClaim-Studio-1.5.0-windows.zip`: 11,670,428 bytes, SHA-256 `3277db756d04bb679f7b51724e30c89f90c9c1a128aac1d3460177c9b0b2fb18`.
+- Branch CI `51950130041`, tag CI `51950372943` — success (incl. packaged EXE smoke launch).
