@@ -37,3 +37,7 @@ Viewport-height flex column: fixed header; left `#rail`, Patient Details `aside`
 
 ## Preservation
 Railway combined DRGU100 + adjustable discounts, CC002-hours/CC003-per-event, official workbooks, manual Code+Qty lookup, Custom Codes, Smart Search, Saved Bills/revisions, Pharmacy/Consumables, PDF layout, Owner Admin security, Persistent Data Folder, backup/restore and offline operation are unchanged. v1.2.2 remains the valid Railway release until v1.4.0's EXE is verified in production use.
+
+## Release artifacts
+- EXE: see the v1.4.0 GitHub release (SHA-256 in `SHA256SUMS.txt`).
+- Branch CI `51947271468`, tag CI `51947505022` — success (incl. packaged EXE smoke launch on Windows).
