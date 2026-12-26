@@ -28,7 +28,7 @@ from urllib.parse import urlparse, parse_qs, unquote
 from govclaim_store import DATA_DIR_NAME, Store
 from govclaim_rag import Rag
 
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 WORKBOOK_NAMES = ["Cghs_Rate_GENERAL_WARD.xlsx", "CGHS_SEMI_PRIVATE_WARD.xlsx",
                   "CGHS_PRIVATE_WARD.xlsx"]
 MAX_BODY = 64 * 1024 * 1024  # 64 MB hard cap for uploads
@@ -51,6 +51,134 @@ def make_store(data_dir=None):
     override = data_dir or os.environ.get("GOVCLAIM_DATA_DIR")
     store = Store(base_dir(), data_dir=override, bundle_dir=resource_dir())
     return store
+
+
+
+PROC_WORKBOOK_NAME = "CGHS_Procedure_Codes_Gen_Semi_Private.xlsx"
+_PROC_CACHE = None
+
+
+def _xlsx_sheet_rows(zf, path, shared):
+    import xml.etree.ElementTree as ET
+    ns = {'m': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+    m = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
+    root = ET.fromstring(zf.read(path))
+    rows = []
+    for row in root.iter(m + 'row'):
+        cells = {}
+        for c in row.findall('m:c', ns):
+            letters = ''.join(ch for ch in (c.get('r') or '') if ch.isalpha())
+            idx = 0
+            for ch in letters:
+                idx = idx * 26 + (ord(ch) - 64)
+            if idx == 0:
+                continue
+            tattr = c.get('t')
+            v = c.find('m:v', ns)
+            isv = c.find('m:is', ns)
+            if tattr == 's' and v is not None and v.text is not None:
+                val = shared[int(v.text)]
+            elif tattr == 'inlineStr' and isv is not None:
+                val = ''.join(x.text or '' for x in isv.iter(m + 't'))
+            elif v is not None:
+                val = v.text
+            else:
+                val = None
+            cells[idx - 1] = val
+        if cells:
+            rows.append(cells)
+    return rows
+
+
+def _proc_rate(val):
+    if val is None:
+        return None
+    s = str(val).replace('\u20b9', '').replace(',', '').strip()
+    if not s:
+        return None
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+def load_proc_workbook(path=None):
+    """Read-only eligibility workbook for the optional Railway procedure
+    100/50/25 rule. Parsed (stdlib only) from the bundled original
+    workbook; never modified, never exposed as an editable catalogue."""
+    global _PROC_CACHE
+    if path is None and _PROC_CACHE is not None:
+        return _PROC_CACHE
+    import xml.etree.ElementTree as ET
+    import zipfile
+    empty = {'available': False,
+             'counts': {'procedures': 0, 'therapy': 0, 'total': 0, 'duplicates': 0},
+             'notes': [], 'codes': {}}
+    pth = Path(path) if path else resource_dir() / "resources" / PROC_WORKBOOK_NAME
+    if not pth.exists():
+        return empty
+    ns = {'m': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+    m = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
+    zf = zipfile.ZipFile(str(pth))
+    shared = []
+    if 'xl/sharedStrings.xml' in zf.namelist():
+        sroot = ET.fromstring(zf.read('xl/sharedStrings.xml'))
+        for si in sroot.findall('m:si', ns):
+            shared.append(''.join(x.text or '' for x in si.iter(m + 't')))
+    wb = ET.fromstring(zf.read('xl/workbook.xml'))
+    rels = ET.fromstring(zf.read('xl/_rels/workbook.xml.rels'))
+    relmap = {r.get('Id'): (r.get('Target') or '').lstrip('/') for r in rels}
+    sheets = {}
+    for sh in wb.iter(m + 'sheet'):
+        rid = sh.get('{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id')
+        if rid in relmap:
+            sheets[str(sh.get('name') or '').strip().lower()] = _xlsx_sheet_rows(zf, relmap[rid], shared)
+    codes, counts, dupes = {}, {}, 0
+    for sheet_key in ('procedures', 'therapy'):
+        rows = sheets.get(sheet_key) or []
+        hi = code_ci = desc_ci = None
+        ward_ci = [None, None, None]
+        for i, r in enumerate(rows):
+            headers = {str(v).strip().upper(): ci for ci, v in r.items() if v not in (None, '')}
+            if 'CGHS CODE' in headers:
+                hi, code_ci = i, headers['CGHS CODE']
+                desc_ci = headers.get('PROCEDURE NAME', code_ci + 1)
+                for htext, ci in headers.items():
+                    if 'GENERAL' in htext and 'WARD' in htext:
+                        ward_ci[0] = ci
+                    elif 'SEMI' in htext and 'WARD' in htext:
+                        ward_ci[1] = ci
+                    elif 'PRIVATE' in htext and 'WARD' in htext:
+                        ward_ci[2] = ci
+                break
+        n = 0
+        if hi is not None:
+            for r in rows[hi + 1:]:
+                code = str(r.get(code_ci) or '').strip().upper()
+                if not code:
+                    continue
+                if code in codes:
+                    dupes += 1
+                    continue
+                rates = [_proc_rate(r.get(ci)) if ci is not None else None for ci in ward_ci]
+                codes[code] = {'d': str(r.get(desc_ci) or '').strip(),
+                               'sheet': sheet_key, 'r': rates}
+                n += 1
+        counts[sheet_key] = n
+    notes = []
+    for r in (sheets.get('notes') or []):
+        if not r:
+            continue
+        vals = [str(r.get(i) or '').strip() for i in range(max(r.keys()) + 1)]
+        if vals and vals[0] and vals[0].lower() != 'sheet / group':
+            notes.append({'sheet': vals[0], 'details': vals[1] if len(vals) > 1 else ''})
+    data = {'available': True, 'codes': codes, 'notes': notes,
+            'counts': {'procedures': counts.get('procedures', 0),
+                       'therapy': counts.get('therapy', 0),
+                       'total': len(codes), 'duplicates': dupes}}
+    if path is None:
+        _PROC_CACHE = data
+    return data
 
 
 class ClientRegistry:
@@ -274,6 +402,11 @@ def make_handler(app):
                                           "application/javascript; charset=utf-8")
                 if path == "/api/health":
                     return self.send_json({"ok": True, "app": "GovClaim Studio", "version": VERSION})
+                if path == "/api/proc-codes":
+                    try:
+                        return self.send_json(load_proc_workbook())
+                    except Exception:
+                        return self.send_json({"available": False, "counts": {"procedures": 0, "therapy": 0, "total": 0, "duplicates": 0}, "notes": [], "codes": {}})
                 if path == "/api/settings":
                     return self.send_json(store.get_settings())
                 if path == "/api/claims":

@@ -361,6 +361,21 @@ class PdfOutputTests(unittest.TestCase):
         self.assertIn("Seven Lakh Twenty Seven Thousand One Hundred "
                       "Fifty Six Rupees and Sixty Five Paise Only", joined)
 
+    def test_railway_proc_rule_before_after(self):
+        # 1.6.0 optional Railway procedure rule sample bills: candidates
+        # AG001 100%, NS039 50%, CC011 (x2 rows) 25%; EP092 existing 50%
+        # preserved; CC001/LB068/CC002 untouched.
+        before = self.joined("railway_proc_before")
+        after = self.joined("railway_proc_after")
+        self.assertIn("1,46,880.00", before)
+        self.assertIn("1,20,780.00", after)
+        self.assertIn("19,350.00", after)
+        self.assertNotIn("19,350.00", before)
+        self.assertIn("6,030.00", before)
+        self.assertIn("6,030.00", after)
+        self.assertIn("One Lakh Twenty Thousand Seven Hundred Eighty "
+                      "Rupees Only", after)
+
     def test_small_page_mode_and_no_double_count(self):
         text = self.joined("synthetic_small_page")
         self.assertIn("1,360.00", text)

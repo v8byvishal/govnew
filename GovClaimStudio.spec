@@ -13,6 +13,7 @@ datas = [
     ("resources/fonts/DejaVuSans.ttf", "resources/fonts"),
     ("resources/fonts/DejaVuSans-Bold.ttf", "resources/fonts"),
     ("resources/rates.json", "resources"),
+    ("resources/CGHS_Procedure_Codes_Gen_Semi_Private.xlsx", "resources"),
 ]
 for f in glob.glob("resources/RateCatalogues/*.xlsx"):
     datas.append((f, "resources/RateCatalogues"))

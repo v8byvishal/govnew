@@ -33,7 +33,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--exe", default=str(ROOT / "dist" / "GovClaim Studio.exe"))
     ap.add_argument("--out", default=str(ROOT / "release"))
-    ap.add_argument("--version", default="1.5.0")
+    ap.add_argument("--version", default="1.6.0")
     args = ap.parse_args()
 
     exe = Path(args.exe)
@@ -75,6 +75,7 @@ def main():
         f"  Database, RateCatalogues, Documents, Backups, RAG, Logs, Configuration, Cache\n"
         + "\n".join(workbook_lines) + "\n"
         f"Bundled rates.json: {rag_json.stat().st_size if rag_json.exists() else 0} bytes\n"
+        f"Bundled procedure eligibility workbook (read-only, Railway optional rule): resources/CGHS_Procedure_Codes_Gen_Semi_Private.xlsx\n"
         f"Bundled PDF.js: pdf.min.js + pdf.worker.min.js (Apache-2.0, local files)\n"
         f"Runtime: none (no Python/Node/Docker/internet needed)\n"
     )

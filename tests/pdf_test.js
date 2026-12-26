@@ -227,6 +227,29 @@ console.log('synthetic_merge_manual.pdf written');
   const asym = JSON.parse(JSON.stringify(rfx));
   asym.data.pharmDisc = 10; asym.data.consDisc = 5;
   fs.writeFileSync(path.join(outDir, 'railway_disc_asym.pdf'), generate(asym, 'page'));
+  // 1.6.0 optional Railway procedure 100/50/25 rule: before/after samples.
+  // Candidates (Semi-Private workbook rates): AG001 47700x1 -> 100%,
+  // NS039 38700x1 -> 50%, CC011 4500 x agg qty2 -> 25% on both rows.
+  // EP092 already 50% (preserved); CC001/LB068 not in workbook; CC002 excluded.
+  const procBase = { scheme: 'Railway', ward: 1, merge: false,
+    settings: { paper: 'A4', orient: 'portrait', top: 44.2, right: 11, bottom: 69, left: 12, font: 11 },
+    data: { p: { bill: '33543', billRef: '33543', ip: 'BPLIP44065', name: 'Procedure Rule Test', date: '06/12/2026', age: '55Y/ 0M', doa: '01/12/2026 09:00 AM', dod: '06/12/2026 10:00 AM' },
+      items: [], ex: [], pp: 0, off: {}, hr: {}, auto: false, sum: {}, lines: [], manualMerges: {}, docId: 'proc-rule-test', pharmDisc: 10, consDisc: 10,
+      rows: [
+        { code: 'AG001', qty: 1, f: 1, fix: false, manualRate: 47700 },
+        { code: 'NS039', qty: 1, f: 1, fix: false, manualRate: 38700 },
+        { code: 'CC011', qty: 1, f: 1, fix: false, manualRate: 4500 },
+        { code: 'CC011', qty: 1, f: 1, fix: false, manualRate: 4500 },
+        { code: 'EP092', qty: 1, f: 0.5, fix: true, manualRate: 12060 },
+        { code: 'CC001', qty: 7, f: 1, fix: false, manualRate: 5400 },
+        { code: 'LB068', qty: 2, f: 1, fix: false, manualRate: 225 },
+        { code: 'CC002', qty: 12, f: 1, fix: false, manualRate: 600 },
+      ] } };
+  fs.writeFileSync(path.join(outDir, 'railway_proc_before.pdf'), generate(JSON.parse(JSON.stringify(procBase)), 'page'));
+  const procAfter = JSON.parse(JSON.stringify(procBase));
+  procAfter.data.rows.forEach(r => { if (r.code === 'AG001') { r.f = 1; r.fix = true; } else if (r.code === 'NS039') { r.f = .5; r.fix = true; } else if (r.code === 'CC011') { r.f = .25; r.fix = true; } });
+  fs.writeFileSync(path.join(outDir, 'railway_proc_after.pdf'), generate(procAfter, 'page'));
+  console.log('railway procedure-rule before/after sample bills written');
   const rcAsym = GovClaimPdf._railwayCombinedCents(211358804, 10473435, 10, 5);
   if (rcAsym.netC !== 200172687 || rcAsym.consDiscC !== 523672)
     throw new Error('asymmetric discount cents wrong: ' + JSON.stringify(rcAsym));

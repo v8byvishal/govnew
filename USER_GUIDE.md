@@ -53,7 +53,15 @@ folder together. The exact data-folder path is shown in the app under
    - *Railway:* with **Auto 100/50/25%** on, procedure rows are ordered
      by CGHS rate — highest at 100%, next at 50%, the rest at 25%
      (quantity-based, exactly as before). Fix a row's % manually to
-     override that row. Pharmacy and Consumables from the uploaded bill
+     override that row. Optionally, **Apply Procedure 100% / 50% / 25%
+     Rule** applies the same idea using only the codes in the supplied
+     procedure workbook (Procedures + Therapy sheets, bundled
+     read-only): choose the ward, review each code's priority amount
+     and proposed %, then **Apply Selected Adjustments** — or Cancel.
+     Codes already carrying an adjustment in the bill are preserved
+     untouched, codes not in the workbook (including CC001, LB068,
+     CC002 and CC003) are never changed, and Back (↶) undoes an apply.
+     This option is Railway-only and never runs automatically. Pharmacy and Consumables from the uploaded bill
      are processed together (see the **Pharmacy & Consumables** section
      with category badges and filter). Pharmacy and Consumables are
      combined into **one DRGU100 entry** (no separate CNSU100 row for

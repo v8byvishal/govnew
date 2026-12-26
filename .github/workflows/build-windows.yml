@@ -129,7 +129,7 @@ jobs:
         with:
           name: GovClaim-Studio-windows
           path: |
-            release/GovClaim-Studio-1.5.0-windows.zip
+            release/GovClaim-Studio-1.6.0-windows.zip
             release/SHA256SUMS.txt
             screenshots/*.png
           if-no-files-found: warn
@@ -139,7 +139,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $zip = "release/GovClaim-Studio-1.5.0-windows.zip"
+          $zip = "release/GovClaim-Studio-1.6.0-windows.zip"
           $exe = "dist/GovClaim Studio.exe"
           $zipHash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
           $exeHash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
@@ -148,9 +148,9 @@ jobs:
 
           - Unzip, then double-click **GovClaim Studio.exe**. All data is stored in the sibling **GovClaim Studio_Data** folder (created on first run, preserved across updates).
           - GovClaim Studio.exe: $((Get-Item $exe).Length) bytes, SHA-256: $exeHash
-          - GovClaim-Studio-1.5.0-windows.zip: $((Get-Item $zip).Length) bytes, SHA-256: $zipHash
+          - GovClaim-Studio-1.6.0-windows.zip: $((Get-Item $zip).Length) bytes, SHA-256: $zipHash
 
-          1.5.0 streamlines the CGHS portal workflow (CGHS only; Railway completely unchanged). Pasting the CGHS portal table now uses one step - choose **Load into Bill** and every valid row goes directly into the main bill (the separate preview table and Add Rows step are removed; rows that cannot be loaded are named in a short warning). Portal fidelity is unchanged: Procedure Cost as Rate, portal Quantity, Adjustment Factor in its own column, and the exact portal Final Total Amount with no double adjustment and no workbook substitution; repeated codes stay separate. The CGHS bill is now ordered CC001, WC001 and CN002 first (in that order), then remaining 100% rows, then 50% rows, then 25% rows (other percentages in descending order, source order kept within groups) - identical in the on-screen bill and the PDF. Portal rows are correctable inline: edit Package Code (description refreshes from the official catalogue when it matches; portal rate and adjustment are never overwritten) or Quantity (amount becomes Procedure Cost x new Qty x Adjustment Factor, decimal-safe), with Undo correction restoring the imported portal values; originals are kept in the row's edit history and bill revisions. It retains the 1.2.2 Railway combined DRGU100 with adjustable per-category discounts, CC002/CC003 rules, the 1.1.0 professional section layout, live A4 paper preview with draggable margins, and reliable Exit Application shutdown. Includes the full offline workflow (CGHS/Railway bills, bundled PDF.js, workbook rates), Saved Bills management with recycle bin, reference-format direct Save PDF, Owner Admin custom codes, Smart Search local retrieval with evidence, and backup/restore. Verify any download with `SHA256SUMS.txt`. See USER_GUIDE.md inside the ZIP.
+          1.6.0 adds an optional, Railway-only Procedure 100% / 50% / 25% Rule driven by the supplied workbook `CGHS_Procedure_Codes_Gen_Semi_Private.xlsx` (SHA-256 verified; 1,580 Procedures + 46 Therapy = 1,626 unique codes, bundled read-only in the EXE). The feature is inactive by default and runs only when you click **Apply Procedure 100% / 50% / 25% Rule** on a Railway bill: choose General / Semi-Private / Private ward, review each eligible code's priority amount (selected-ward workbook rate x aggregated unadjusted quantity) and proposed percentage (highest distinct amount 100%, next 50%, rest 25%, equal amounts share a tier), then **Apply Selected Adjustments** or Cancel; Back undoes an apply. Adjustments already present in the hospital bill are preserved exactly and marked as such (unclear ones flagged Needs Review, never guessed); codes absent from the workbook - including CC001, WC001, CN002, CC002, CC003, LB068, RI066 - are never changed, and Pharmacy/Consumables/DRGU100 discounts are completely separate and untouched. Workbook rates are used only for eligibility and ranking; original hospital rates and the existing Railway engine (combined DRGU100, adjustable discounts, CC002/CC003) are unchanged, and CGHS bills are unaffected. Includes the full offline workflow (CGHS/Railway bills, bundled PDF.js, workbook rates), Saved Bills management with recycle bin, reference-format direct Save PDF, Owner Admin custom codes, Smart Search local retrieval with evidence, and backup/restore. Verify any download with `SHA256SUMS.txt`. See USER_GUIDE.md inside the ZIP.
           "@
           $shotInfo = "Interface screenshots: none captured on this runner (see workflow log)."
           if (Test-Path "screenshots") {
