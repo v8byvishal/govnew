@@ -64,7 +64,10 @@ jobs:
             if ($page -notmatch "Exit Application") { throw "Packaged UI missing Exit Application button" }
             if ($page -notmatch "Live Paper Preview") { throw "Packaged UI missing live paper preview" }
             if ($page -notmatch "data-nav") { throw "Packaged UI missing section navigation" }
-            if ($page -notmatch "APP_VERSION='1\.8\.0'") { throw "Packaged UI is not v1.8.0" }
+            if ($page -notmatch "APP_VERSION='1\.9\.0'") { throw "Packaged UI is not v1.9.0" }
+            if ($page -notmatch "Railway Discount Settings") { throw "Packaged UI missing Railway Discount Settings" }
+            if ($page -notmatch "Reconnect / Restart Application") { throw "Packaged UI missing reconnect recovery action" }
+            if ($billpdf -notmatch "PHARMACY FINANCIAL SUMMARY") { throw "Packaged billpdf.js missing Pharmacy Financial Summary" }
             if ($page -notmatch "Download Bill Register \(Excel\)") { throw "Packaged UI missing Bill Register download" }
             if ($page -notmatch "Clear Portal Source") { throw "Packaged UI missing Clear Portal Source" }
             if ($page -notmatch "Description Required") { throw "Packaged UI missing blank-particulars workflow" }
@@ -72,7 +75,7 @@ jobs:
             if ($page -notmatch "Load into Bill") { throw "Packaged UI missing direct Load into Bill portal import" }
             if ($page -match "Portal import preview|Add Rows to Bill") { throw "Packaged UI contains superseded portal preview workflow" }
             if ($page -match "Auto 100/50/25%") { throw "Packaged UI still contains removed legacy auto rule" }
-            Write-Host "Packaged UI verified (section navigation, live preview, Exit, v1.8.0 finalize workflow + register)"
+            Write-Host "Packaged UI verified (section navigation, live preview, Exit, v1.9.0 finalize workflow + register + Railway discounts)"
             $regTmp = Join-Path $env:TEMP "govclaim-register-smoke.xlsx"
             Invoke-WebRequest -Uri "http://127.0.0.1:18766/api/register/download" -OutFile $regTmp
             $regHead = [System.IO.File]::ReadAllBytes($regTmp)[0..1]
@@ -81,6 +84,22 @@ jobs:
             # --- lifecycle: heartbeat + graceful shutdown exits & frees the port ---
             $hb = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:18766/api/heartbeat" -ContentType "application/json" -Body '{"clientId":"ci-smoke"}'
             if (-not $hb.ok -or $hb.clients -lt 1) { throw "Heartbeat failed" }
+            # 1.9.0 regression: last-page-gone must NOT stop the server.
+            # (The old watchdog exited ~18s after the last heartbeat and
+            # falsely showed "Server stopped" over an open page.)
+            Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:18766/api/heartbeat" -ContentType "application/json" -Body '{"clientId":"ci-smoke","gone":true}' | Out-Null
+            Start-Sleep -Seconds 20
+            if ($p.HasExited) { throw "Packaged EXE auto-exited after last client gone heartbeat (1.9.0 regression)" }
+            $still = Invoke-RestMethod "http://127.0.0.1:18766/api/health"
+            if (-not $still.ok -or $still.state -ne "running") { throw "Server not running after gone heartbeat" }
+            Write-Host "Lifecycle OK: server survives last-page-gone (no auto-shutdown)"
+            # Single-instance guard: a second launch opens the running
+            # instance and exits instead of binding a duplicate backend.
+            $p2 = Start-Process -FilePath $exe -ArgumentList "--no-browser", "--port", "18766" -PassThru
+            try { Wait-Process -Id $p2.Id -Timeout 30 -ErrorAction Stop } catch { throw "Duplicate EXE instance did not exit (single-instance guard)" }
+            $still2 = Invoke-RestMethod "http://127.0.0.1:18766/api/health"
+            if (-not $still2.ok) { throw "Original instance unhealthy after duplicate launch" }
+            Write-Host "Lifecycle OK: single-instance guard (duplicate launch exited, original kept serving)"
             $sd = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:18766/api/shutdown" -ContentType "application/json" -Body '{"force":true}'
             if (-not $sd.closing) { throw "Shutdown endpoint did not start closing" }
             try { Wait-Process -Id $p.Id -Timeout 30 -ErrorAction Stop } catch { throw "Packaged EXE process did not exit after /api/shutdown" }
@@ -142,7 +161,7 @@ jobs:
         with:
           name: GovClaim-Studio-windows
           path: |
-            release/GovClaim-Studio-1.8.0-windows.zip
+            release/GovClaim-Studio-1.9.0-windows.zip
             release/SHA256SUMS.txt
             screenshots/*.png
           if-no-files-found: warn
@@ -152,7 +171,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $zip = "release/GovClaim-Studio-1.8.0-windows.zip"
+          $zip = "release/GovClaim-Studio-1.9.0-windows.zip"
           $exe = "dist/GovClaim Studio.exe"
           $zipHash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
           $exeHash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
@@ -161,9 +180,9 @@ jobs:
 
           - Unzip, then double-click **GovClaim Studio.exe**. All data is stored in the sibling **GovClaim Studio_Data** folder (created on first run, preserved across updates).
           - GovClaim Studio.exe: $((Get-Item $exe).Length) bytes, SHA-256: $exeHash
-          - GovClaim-Studio-1.8.0-windows.zip: $((Get-Item $zip).Length) bytes, SHA-256: $zipHash
+          - GovClaim-Studio-1.9.0-windows.zip: $((Get-Item $zip).Length) bytes, SHA-256: $zipHash
 
-          1.8.0 completes the final-bill workflow. CGHS portal paste now preserves hospital-uploaded entries and your exact pasted text: same-code hospital records are reconciled against portal rows (matched, or conflicting quantities/amounts shown for your choice) without ever being deleted or double-counted, and raw paste batches are saved with the bill (Clear Portal Source removes them explicitly). Portal codes without a catalogue description keep their code, rate, quantity, adjustment and portal total with a BLANK Particulars field you can type into in the bill (an app-only "Description Required" indicator never reaches the PDF). Save and Save PDF are now staged finalizations for both schemes: data is stored (and, for Save PDF, the PDF file written to your chosen folder and archived under BillPDFs/ with its path recorded) BEFORE the workspace resets to a fresh New Bill; cancellations and failures leave everything intact for retry. Saved Bills is split into separate CGHS Bills and Railway Bills tabs with search, bill-date and amount filters, revision/status display and View PDF. A professional Finance Excel Register (GovClaim_Complete_Bill_Register.xlsx in GovClaim Studio_Data/Reports/) is maintained automatically from the database — Executive Summary, CGHS Bills, Railway Bills, All Bills and an Upload & Processing Log with retry-safe source-hash tracking — downloadable from the Dashboard. Includes the full offline workflow, bundled PDF.js, workbook rates, the optional Railway procedure rule, Owner Admin custom codes, Smart Search, and backup/restore. Verify any download with `SHA256SUMS.txt`. See USER_GUIDE.md inside the ZIP.
+          1.9.0 adds independent Railway discount management and fixes the application server lifecycle. Railway bills now have explicit Railway Discount Settings (Pharmacy Discount % and Consumables Discount %, 0-100%, default 10/10, Railway only, saved with each bill revision): nets are always recalculated in integer cents (half-up) from the original undiscounted source amounts, so discounts never accumulate. The main bill keeps exactly one DRGU100 entry with only the concise percentage line beneath it (`Discount 10% Applied`, or `Pharmacy Discount 10% | Consumables Discount 5%`), and beneath the single continuous Pharmacy Breakup the PDF now prints a professional PHARMACY FINANCIAL SUMMARY (gross, less discount, net per category; final combined net exactly equal to DRGU100). Server lifecycle: the local backend now runs for the entire session and stops only on Exit Application — the old heartbeat watchdog that stopped the server ~18s after a missed/late heartbeat (falsely showing "Server stopped" over an open, working page) is removed. Health is monitored with timeouts and consecutive-failure tolerance (Starting / Server running (local) / Reconnecting / Connection lost with a Reconnect / Restart Application action that preserves your current bill / Closing application); a single-instance guard prevents duplicate backends, and explicit Exit cleanly closes the database, releases the port and removes server.json. CGHS billing, portal import and all existing calculations are unchanged. Includes the full offline workflow, bundled PDF.js, workbook rates, the optional Railway procedure rule, Owner Admin custom codes, Smart Search, the automatic Finance Excel Bill Register, and backup/restore. Verify any download with `SHA256SUMS.txt`. See USER_GUIDE.md inside the ZIP.
           "@
           $shotInfo = "Interface screenshots: none captured on this runner (see workflow log)."
           if (Test-Path "screenshots") {

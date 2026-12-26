@@ -121,17 +121,23 @@ class RailwayUiInvariantTests(unittest.TestCase):
 
     def test_railway_discount_ui(self):
         # 1.2.2: separate editable Pharmacy/Consumables discount controls,
-        # saved with the bill; PDF prints only the % line beside DRGU100.
+        # saved with the bill; 1.9.0: main bill shows only the % line,
+        # detailed PHARMACY FINANCIAL SUMMARY prints under the breakup.
         self.assertIn('pharmMoney', self.html)
         self.assertIn('Pharmacy Discount (%)', self.html)
         self.assertIn('Consumables Discount (%)', self.html)
         self.assertIn('data-pharmdisc', self.html)
         self.assertIn('data-consdisc', self.html)
         self.assertIn('pharmDisc:10,consDisc:10', self.html)
-        self.assertIn('Internal review (not printed', self.html)
+        self.assertNotIn('Internal review (not printed', self.html)
+        self.assertIn('Railway Discount Settings', self.html)
+        self.assertIn('PHARMACY FINANCIAL SUMMARY', self.html)
+        self.assertIn('Final Combined DRGU100 Net Total', self.html)
         self.assertIn('Including Consumables', self.html + self.pdf)
         self.assertIn('railwayCombinedCents', self.pdf)
-        self.assertIn('Discount Applied: Pharmacy', self.pdf)
+        self.assertIn('Pharmacy Discount ', self.pdf)
+        self.assertIn('Consumables Discount ', self.pdf)
+        self.assertIn('PHARMACY FINANCIAL SUMMARY', self.pdf)
         self.assertNotIn('Combined Pharmacy & Consumables', self.pdf)
 
     def test_cghs_portal_paste_ui(self):

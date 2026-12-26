@@ -30,7 +30,7 @@ from govclaim_rag import Rag
 import base64 as _base64
 import bill_register as _register
 
-VERSION = "1.8.0"
+VERSION = "1.9.0"
 WORKBOOK_NAMES = ["Cghs_Rate_GENERAL_WARD.xlsx", "CGHS_SEMI_PRIVATE_WARD.xlsx",
                   "CGHS_PRIVATE_WARD.xlsx"]
 MAX_BODY = 64 * 1024 * 1024  # 64 MB hard cap for uploads
@@ -184,13 +184,16 @@ def load_proc_workbook(path=None):
 
 
 class ClientRegistry:
-    """Tracks open application pages via heartbeat.
+    """Tracks open application pages via heartbeat (diagnostics only).
 
-    The browser shell sends a heartbeat every few seconds and a
-    "gone" beacon when its last page closes/hides. When no page has
-    been seen for a short grace period (a reload re-registers almost
-    immediately), the server shuts itself down so the EXE never
-    lingers as an orphan process holding the port and install folder.
+    1.9.0 lifecycle fix: the registry NEVER stops the server. The
+    backend runs for the entire application session and stops only
+    when the user explicitly chooses Exit Application
+    (/api/shutdown). The previous watchdog (auto-exit ~18 s after the
+    last heartbeat) falsely reported "Server stopped" while the
+    interface was still open whenever a heartbeat was delayed
+    (background tab throttling, large PDF work, idle sleep). Missing
+    heartbeats now only affect the reported client count.
     """
 
     STALE_AFTER = 15.0   # seconds without heartbeat -> client is gone
@@ -233,13 +236,9 @@ class ClientRegistry:
             return len(self._seen)
 
     def should_autoshutdown(self):
-        if not self._seen_ever:
-            return False
-        with self._lock:
-            if self._seen:
-                return False
-            return (self._empty_since is not None
-                    and time.monotonic() - self._empty_since >= self.GRACE)
+        # 1.9.0: there is no automatic shutdown. The server stops only
+        # via an explicit Exit Application request (/api/shutdown).
+        return False
 
 
 _JOB_HANDLE = None  # keeps the Windows Job Object alive for the process lifetime
@@ -403,7 +402,10 @@ def make_handler(app):
                     return self.send_file(static_files[path],
                                           "application/javascript; charset=utf-8")
                 if path == "/api/health":
-                    return self.send_json({"ok": True, "app": "GovClaim Studio", "version": VERSION})
+                    return self.send_json({"ok": True, "app": "GovClaim Studio", "version": VERSION,
+                                       "state": "running",
+                                       "port": app._server.server_address[1] if app._server else None,
+                                       "clients": app.clients.count()})
                 if path == "/api/proc-codes":
                     try:
                         return self.send_json(load_proc_workbook())
@@ -709,21 +711,48 @@ def find_port(preferred=18765):
     raise RuntimeError("no free localhost port")
 
 
-def _watchdog(app):
-    """Auto-exit when the last application page has gone (tab closed)."""
-    while not app._shutdown_started:
-        time.sleep(1.0)
-        try:
-            app.clients.prune()
-            if app.clients.should_autoshutdown():
-                app.store.log("no application page connected; shutting down")
-                app.request_shutdown()
-                return
-        except Exception:
-            pass
+def _existing_instance_url(data_dir):
+    """URL of an already-running GovClaim backend for this Data Folder.
+
+    Single-instance guard (1.9.0): if server.json from a live process
+    answers a health probe, a second launch opens that instance
+    instead of starting a duplicate backend against the same database.
+    A stale server.json (crashed/killed process) fails the probe and
+    is ignored, so a fresh instance starts normally.
+    """
+    import http.client as _http
+    try:
+        info = json.loads((Path(data_dir) / "server.json").read_text(encoding="utf-8"))
+        port = int(info.get("port") or 0)
+    except Exception:
+        return None
+    if not port:
+        return None
+    try:
+        con = _http.HTTPConnection("127.0.0.1", port, timeout=1.5)
+        con.request("GET", "/api/health", headers={"Host": f"127.0.0.1:{port}"})
+        resp = con.getresponse()
+        body = resp.read()
+        con.close()
+        if resp.status == 200 and b'"GovClaim Studio"' in body:
+            return f"http://127.0.0.1:{port}/"
+    except Exception:
+        pass
+    return None
 
 
 def serve(store, port=0, open_browser=True, watchdog=True):
+    # `watchdog` is accepted for backward compatibility and ignored:
+    # 1.9.0 removed auto-shutdown entirely (explicit Exit only).
+    existing = _existing_instance_url(store.data_dir)
+    if existing:
+        try:
+            store.log(f"already running at {existing}; opening the existing instance")
+        except Exception:
+            pass
+        if open_browser:
+            threading.Timer(0.4, lambda: webbrowser.open(existing)).start()
+        return int(existing.rstrip("/").rsplit(":", 1)[1])
     _claim_windows_job()
     app = App(store)
     server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app))
@@ -740,8 +769,6 @@ def serve(store, port=0, open_browser=True, watchdog=True):
     store.log(f"listening on {url} dataDir={store.data_dir}")
     if open_browser:
         threading.Timer(0.4, lambda: webbrowser.open(url)).start()
-    if watchdog:
-        threading.Thread(target=_watchdog, args=(app,), daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -1062,7 +1089,7 @@ def main(argv=None):
     parser.add_argument("--port", type=int, default=0, help="localhost port (0 = auto)")
     parser.add_argument("--no-browser", action="store_true", help="do not open the browser")
     parser.add_argument("--no-autoshutdown", action="store_true",
-                        help="keep the server running after the last page closes (automation/testing)")
+                        help="accepted for compatibility; the server always runs until Exit Application (1.9.0)")
     parser.add_argument("--data-dir", default=None, help="override GovClaim Studio_Data location")
     args = parser.parse_args(argv)
 
@@ -1085,8 +1112,7 @@ def main(argv=None):
     print(f"GovClaim Studio {VERSION}")
     print(f"Data folder: {store.data_dir}")
     print(f"Open: http://127.0.0.1:{port}/  (close this window to stop)")
-    return 0 if serve(store, port=port, open_browser=not args.no_browser,
-                        watchdog=not args.no_autoshutdown) else 1
+    return 0 if serve(store, port=port, open_browser=not args.no_browser) else 1
 
 
 if __name__ == "__main__":

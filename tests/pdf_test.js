@@ -253,7 +253,7 @@ console.log('synthetic_merge_manual.pdf written');
   const rcAsym = GovClaimPdf._railwayCombinedCents(211358804, 10473435, 10, 5);
   if (rcAsym.netC !== 200172687 || rcAsym.consDiscC !== 523672)
     throw new Error('asymmetric discount cents wrong: ' + JSON.stringify(rcAsym));
-  if (GovClaimPdf._railwayDiscDesc(rcAsym) !== 'Discount Applied: Pharmacy 10%, Consumables 5%')
+  if (GovClaimPdf._railwayDiscDesc(rcAsym) !== 'Pharmacy Discount 10% | Consumables Discount 5%')
     throw new Error('asymmetric discount description wrong');
   if (GovClaimPdf._railwayDiscDesc(GovClaimPdf._railwayCombinedCents(1, 1, 10, 10)) !== 'Discount 10% Applied')
     throw new Error('equal discount description wrong');
@@ -395,4 +395,35 @@ console.log('synthetic_merge_manual.pdf written');
     items: [], ex: [], pp: [], off: {}, hr: {}, sum: {}, lines: [], manualMerges: {}, docId: 'v180-holdout', pharmDisc: 10, consDisc: 10 } };
   fs.writeFileSync(path.join(outDir, 'v180_portal_holdout.pdf'), generate(fx180, 'page'));
   console.log('v180 portal-holdout PDF written');
+}
+
+// --- v1.9.0: Railway independent discount matrix + financial summary ---
+// Grosses: Pharmacy 10,000.00 (MED A 5,000 + MED B 5,000), Consumables
+// 2,500.00. Nets are derived from ORIGINAL grosses every render
+// (integer cents, half-up), so repeated percentage changes can never
+// accumulate a second discount.
+{
+  const unit = GovClaimPdf._railwayCombinedCents(1000000, 250000, 10, 5);
+  if (unit.netC !== 1137500 || unit.pharmDiscC !== 100000 || unit.consDiscC !== 12500)
+    throw new Error('v190 unit cents wrong: ' + JSON.stringify(unit));
+  if (GovClaimPdf._railwayDiscDesc(GovClaimPdf._railwayCombinedCents(100, 100, 0, 0)) !== 'Discount 0% Applied')
+    throw new Error('v190 zero discount note wrong');
+  if (GovClaimPdf._railwayDiscDesc(GovClaimPdf._railwayCombinedCents(100, 100, 100, 100)) !== 'Discount 100% Applied')
+    throw new Error('v190 full discount note wrong');
+  const base190 = { scheme: 'Railway', ward: 1, merge: false,
+    settings: { paper: 'A4', orient: 'portrait', top: 44.2, right: 11, bottom: 69, left: 12, font: 11 },
+    data: { p: { bill: 'V190', billRef: 'V190', ip: 'BPLIP190', name: 'Discount Matrix Test', date: '06/12/2026', age: '55Y/ 0M', doa: '01/12/2026 09:00 AM', dod: '06/12/2026 10:00 AM' },
+      items: [
+        { name: 'MED A', dept: 'IP Pharmacy', rate: 1000, qty: 5, amt: 5000 },
+        { name: 'MED B 100MG', dept: 'IP Pharmacy', rate: 2500, qty: 2, amt: 5000 },
+        { name: 'GLOVES', dept: 'Ward Consumables', rate: 250, qty: 10, amt: 2500 },
+      ], ex: [], pp: [], off: {}, hr: {}, auto: false, sum: {}, lines: [], manualMerges: {}, docId: 'v190-disc',
+      rows: [{ code: 'CN001', qty: 1, f: 1, manualRate: 350 }] } };
+  const cases190 = [[10,10,'v190_d10_10'],[10,5,'v190_d10_5'],[15,10,'v190_d15_10'],[0,5,'v190_d0_5'],[0,0,'v190_d0_0'],[100,100,'v190_d100_100']];
+  for (const [pp190, cp190, nm190] of cases190) {
+    const fx = JSON.parse(JSON.stringify(base190));
+    fx.data.pharmDisc = pp190; fx.data.consDisc = cp190;
+    fs.writeFileSync(path.join(outDir, nm190 + '.pdf'), generate(fx, 'page'));
+  }
+  console.log('v190 discount matrix PDFs written');
 }

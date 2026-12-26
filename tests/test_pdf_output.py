@@ -176,21 +176,23 @@ class PdfOutputTests(unittest.TestCase):
 
     def test_railway_combined_single_drgu100(self):
         # 1.2.2: ONE DRGU100 (defaults 10%/10% on grosses 10,000 + 2,500 ->
-        # net 11,250). PDF shows only the concise discount-percentage line
-        # beside DRGU100 — no gross/discount breakdown printed. ONE
-        # continuous PHARMACY BREAKUP (no CONSUMABLES BREAKUP heading).
+        # net 11,250). 1.9.0: the main bill shows only the concise
+        # discount-percentage line beside DRGU100; the detailed
+        # PHARMACY FINANCIAL SUMMARY prints beneath the ONE continuous
+        # PHARMACY BREAKUP (no CONSUMABLES BREAKUP heading).
         row = self._row_amount("railway_pharm_page", "DRGU100")
         self.assertIn("11,250.00", row)
         joined = self.joined("railway_pharm_page")
         self.assertNotIn("CNSU100", joined)
         self.assertIn("Including Consumables", joined)
         self.assertIn("Discount 10% Applied", joined)
-        for forbidden in ("Combined Pharmacy & Consumables", "Pharmacy Gross",
-                          "Consumables Gross", "Combined Gross",
+        for forbidden in ("Combined Pharmacy & Consumables", "Combined Gross",
                           "Railway Discount (10%)", "CONSUMABLES BREAKUP",
                           "OTHER ITEMS"):
             self.assertNotIn(forbidden, joined)
         self.assertEqual(joined.count("PHARMACY BREAKUP"), 1)
+        self.assertIn("PHARMACY FINANCIAL SUMMARY", joined)
+        self.assertIn("Final Combined DRGU100 Net Total 11,250.00", " ".join(joined.split()))
         # single annexure: original item rates, one combined source total
         self.assertIn("Total 12,500.00", joined)
         self.assertIn("MED A", joined)
@@ -213,12 +215,13 @@ class PdfOutputTests(unittest.TestCase):
         joined = self.joined("railway_combined_page")
         self.assertNotIn("CNSU100", joined)
         self.assertIn("Discount 10% Applied", joined)
-        for forbidden in ("Pharmacy Gross", "Consumables Gross", "Combined Gross",
+        for forbidden in ("Combined Gross",
                           "Railway Discount (10%)", "CONSUMABLES BREAKUP"):
             self.assertNotIn(forbidden, joined)
         self.assertIn("19,96,840.15", joined)  # total incl. CN001 350.00
         # one continuous annexure with the combined ORIGINAL source total
         self.assertIn("Total 22,18,322.39", joined)
+        self.assertIn("Final Combined DRGU100 Net Total 19,96,490.15", " ".join(joined.split()))
         self.assertEqual(joined.count("PHARMACY BREAKUP"), 1)
 
     def test_screenshot_amounts_cghs_twin_unchanged(self):
@@ -297,16 +300,28 @@ class PdfOutputTests(unittest.TestCase):
 
     def test_railway_asymmetric_discount_percentages(self):
         # Pharmacy 10% / Consumables 5% on the small fixture (grosses
-        # 10,000 + 2,500): 9,000 + 2,375 = DRGU100 11,375.00, concise
-        # asymmetric description, still no printed breakdown.
+        # 10,000 + 2,500): 9,000 + 2,375 = DRGU100 11,375.00. 1.9.0: the
+        # main bill carries only the concise percentage line; the
+        # detailed PHARMACY FINANCIAL SUMMARY sits beneath the single
+        # continuous Pharmacy Breakup and its final net equals DRGU100.
         row = self._row_amount("railway_disc_asym", "DRGU100")
         self.assertIn("11,375.00", row)
         joined = self.joined("railway_disc_asym")
-        self.assertIn("Discount Applied: Pharmacy 10%, Consumables 5%", joined)
+        self.assertIn("Pharmacy Discount 10% | Consumables Discount 5%", joined)
         self.assertNotIn("Discount 10% Applied", joined)
         self.assertNotIn("Combined Gross", joined)
-        self.assertNotIn("Pharmacy Gross", joined)
         self.assertNotIn("CNSU100", joined)
+        self.assertIn("PHARMACY FINANCIAL SUMMARY", joined)
+        self.assertIn("Pharmacy Gross Total", joined)
+        self.assertIn("Less: Pharmacy Discount (10%)", joined)
+        self.assertIn("Pharmacy Net Total", joined)
+        self.assertIn("Consumables Gross Total", joined)
+        self.assertIn("Less: Consumables Discount (5%)", joined)
+        self.assertIn("Consumables Net Total", joined)
+        self.assertIn("Final Combined DRGU100 Net Total", joined)
+        # summary is beneath the breakup, after the main-bill total words
+        self.assertLess(joined.index("PHARMACY BREAKUP"), joined.index("PHARMACY FINANCIAL SUMMARY"))
+        self.assertNotIn("CONSUMABLES BREAKUP", joined)
         self.assertIn("11,725.00", joined)  # 350 + 11,375
 
     def test_cghs_portal_rows_faithful_no_double_adjustment(self):

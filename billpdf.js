@@ -111,7 +111,7 @@
   }
   function railwayDiscDesc(rc) {
     if (rc.pharmPct === rc.consPct) return 'Discount ' + fmtPct(rc.pharmPct) + '% Applied';
-    return 'Discount Applied: Pharmacy ' + fmtPct(rc.pharmPct) + '%, Consumables ' + fmtPct(rc.consPct) + '%';
+    return 'Pharmacy Discount ' + fmtPct(rc.pharmPct) + '% | Consumables Discount ' + fmtPct(rc.consPct) + '%';
   }
   function qtyUnits(v) { return Math.round((+v || 0) * 1e6); }
   function sourceRateCents(i) {
@@ -287,7 +287,7 @@
       var a;
       if (railwayCombined && cfg[0] === 'DRGU100') a = railwayCombined.netC / 100;
       else a = allItems.filter(cfg[2]).reduce(function (n, i) { return n + i.amt; }, 0);
-      if (a && !(d.off || {})[cfg[0]]) {
+      if ((a || (railwayCombined && cfg[0] === 'DRGU100')) && !(d.off || {})[cfg[0]]) {
         total += a;
         body.push([cfg[0], cfg[1], money(a), '1', 'RS', money(a)]);
       }
@@ -400,6 +400,45 @@
       }));
       return doc.lastAutoTable.finalY;
     }
+    /* 1.9.0 (Railway only): professional PHARMACY FINANCIAL SUMMARY
+     * directly beneath the single continuous Pharmacy Breakup. All
+     * values are derived in integer cents from the ORIGINAL
+     * undiscounted source amounts with half-up rounding to the nearest
+     * cent (documented method), so the final combined net total always
+     * equals the DRGU100 amount in the main bill exactly. Railway only;
+     * CGHS never shows this summary. */
+    function pharmFinancialSummary(startY, rc) {
+      var hy = startY;
+      if (!rc) return hy;
+      if (hy > endY() - 34 * sy) { doc.addPage(); hy = TOP; }
+      doc.setFont(fontName, 'bold'); doc.setFontSize(11 * sf); doc.setTextColor(0, 0, 0);
+      doc.text('PHARMACY FINANCIAL SUMMARY', L, hy + 4.2 * sy);
+      hy += 6 * sy;
+      var row = function (label, centsVal, bold) {
+        return [{ content: label, styles: { fontStyle: bold ? 'bold' : 'normal', halign: 'left', cellPadding: { top: 1.96, bottom: 1.96, left: 0.4, right: 0.4 } } },
+                { content: money(centsVal / 100), styles: { fontStyle: bold ? 'bold' : 'normal', halign: 'right', cellPadding: { top: 1.96, bottom: 1.96, left: 0.4, right: 0.4 } } }];
+      };
+      var bodyS = [
+        row('Pharmacy Gross Total', rc.pharmGrossC),
+        row('Less: Pharmacy Discount (' + fmtPct(rc.pharmPct) + '%)', -rc.pharmDiscC),
+        row('Pharmacy Net Total', rc.pharmGrossC - rc.pharmDiscC),
+        row('Consumables Gross Total', rc.consGrossC),
+        row('Less: Consumables Discount (' + fmtPct(rc.consPct) + '%)', -rc.consDiscC),
+        row('Consumables Net Total', rc.consGrossC - rc.consDiscC),
+        row('Final Combined DRGU100 Net Total', rc.netC, true)
+      ];
+      doc.autoTable(Object.assign({}, tableStyles, {
+        margin: tblMargin,
+        startY: hy,
+        head: [[{ content: 'Particulars', styles: { halign: 'left' } }, { content: 'Amount (\u20B9)', styles: { halign: 'right' } }]],
+        body: bodyS,
+        columnStyles: {
+          0: { cellWidth: 130 * sx },
+          1: { cellWidth: 57 * sx, halign: 'right', fontStyle: 'bold' }
+        }
+      }));
+      return doc.lastAutoTable.finalY;
+    }
     var pharmItems = allItems.filter(input.isPh);
     var consItems = allItems.filter(input.isCn);
     /* 1.2.2 (Railway only): ONE continuous PHARMACY BREAKUP — pharmacy
@@ -419,6 +458,7 @@
     if (inlinePharm) {
       y = mainTable(body.slice(0, drguIdx + 1), y, true);
       if (railwayAnnex) y = annexTable('PHARMACY BREAKUP', combinedAnnexList(), y + 3, true, true, combinedAnnexMerged()) + 3;
+      if (railwayAnnex) y = pharmFinancialSummary(y + 3, railwayCombined) + 3;
       else y = annexTable('PHARMACY BREAKUP', pharmItems, y + 3, true, true) + 3;
       if (body.length > drguIdx + 1) y = mainTable(body.slice(drguIdx + 1), y + 2, false);
     } else {
@@ -441,8 +481,10 @@
     doc.setFontSize(12 * sf);
     doc.text(money(total), Rr - 2.1 * sx, boxTop + 6.2 * sy, { align: 'right' });
     y = boxBot + 1.06 * sy;
-    /* 1.2.2: no gross/discount breakdown is printed. The DRGU100 row
-     * description itself carries the concise discount-percentage line. */
+    /* 1.9.0: the main bill shows ONLY the concise discount-percentage
+     * line on the DRGU100 row. Detailed gross/discount/net amounts are
+     * printed solely in the PHARMACY FINANCIAL SUMMARY beneath the
+     * Pharmacy Breakup annexure (rendered below), never here. */
     doc.setFont(fontName, 'italic'); doc.setFontSize(8.6 * sf);
     doc.text('In Words- ' + input.wordsFn(total), L, y + 4.4 * sy);
     y += 16.3 * sy;
@@ -462,6 +504,7 @@
       if (breakupPos === 'page' && !inlinePharm) { doc.addPage(); y = TOP; }
       if (railwayAnnex) {
         if (!inlinePharm) y = annexTable('PHARMACY BREAKUP', combinedAnnexList(), y + 3, true, true, combinedAnnexMerged()) + 4;
+        if (!inlinePharm && railwayAnnex) y = pharmFinancialSummary(y + 4, railwayCombined) + 4;
       } else {
         if (!inlinePharm && pharmItems.length) y = annexTable('PHARMACY BREAKUP', pharmItems, y + 3, true, true) + 4;
         if (consItems.length) y = annexTable('CONSUMABLES BREAKUP', consItems, y + 6, true, false) + 4;

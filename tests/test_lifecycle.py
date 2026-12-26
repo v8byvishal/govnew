@@ -1,4 +1,4 @@
-"""Application lifecycle tests (1.1.0): reliable Exit / auto-exit.
+"""Application lifecycle tests: explicit Exit only (1.9.0; was 1.1.0 auto-exit).
 
 Covers the client-heartbeat registry, the /api/shutdown endpoint over a
 real HTTP server (serve()), port release, server.json cleanup, and that
@@ -23,19 +23,17 @@ class ClientRegistryTests(unittest.TestCase):
         r = appmod.ClientRegistry()
         self.assertFalse(r.should_autoshutdown())
 
-    def test_heartbeat_gone_and_grace(self):
+    def test_heartbeat_gone_never_autoshutdown(self):
         r = appmod.ClientRegistry()
         r.heartbeat('tab-1')
         self.assertEqual(r.count(), 1)
         self.assertFalse(r.should_autoshutdown())
         r.gone('tab-1')
         self.assertEqual(r.count(), 0)
-        # still within grace period
+        # 1.9.0: even long after the last client left, the server must
+        # NOT auto-shutdown (that false "Server stopped" was the bug).
+        r._empty_since -= 3600
         self.assertFalse(r.should_autoshutdown())
-        # simulate grace elapsing without sleeping
-        r._empty_since -= 10
-        self.assertTrue(r.should_autoshutdown())
-        # a fresh heartbeat (e.g. page reload) cancels the pending exit
         r.heartbeat('tab-2')
         self.assertFalse(r.should_autoshutdown())
 
@@ -108,10 +106,20 @@ class ServeShutdownTests(unittest.TestCase):
         self.assertFalse(runtime.exists())
         self.assertTrue((Path(store.data_dir) / 'Database' / 'govclaim.db').exists())
 
-    def test_autoexit_when_last_page_gone(self):
-        tmp = tempfile.mkdtemp(prefix='govclaim-autoexit-')
+    def _get(self, port, path):
+        c = http.client.HTTPConnection('127.0.0.1', port, timeout=10)
+        c.request('GET', path, headers={'Host': f'127.0.0.1:{port}'})
+        resp = c.getresponse()
+        data = json.loads(resp.read().decode())
+        c.close()
+        return resp.status, data
+
+    def test_server_survives_last_page_gone(self):
+        # 1.9.0 regression: closing/hiding the last page (or any long
+        # heartbeat gap) must NOT stop the backend. Only the explicit
+        # /api/shutdown (Exit Application) may stop it.
+        tmp = tempfile.mkdtemp(prefix='govclaim-nosentry-')
         store = appmod.make_store(tmp)
-        appmod.ClientRegistry.GRACE = 1.0  # keep the test fast
         result = {}
 
         def run():
@@ -129,12 +137,19 @@ class ServeShutdownTests(unittest.TestCase):
             time.sleep(0.2)
         self.assertTrue(port)
         self._post(port, '/api/heartbeat', {'clientId': 'tab-x'})
-        # no client -> must NOT exit while the page is still connected
-        time.sleep(2.5)
-        self.assertTrue(th.is_alive())
         self._post(port, '/api/heartbeat', {'clientId': 'tab-x', 'gone': True})
+        time.sleep(2.5)
+        self.assertTrue(th.is_alive(), 'server auto-exited after last page gone (1.9.0 bug)')
+        status, health = self._get(port, '/api/health')
+        self.assertEqual(status, 200)
+        self.assertTrue(health.get('ok'))
+        self.assertEqual(health.get('state'), 'running')
+        # Explicit Exit still works and releases everything.
+        status, body = self._post(port, '/api/shutdown', {'force': True})
+        self.assertEqual(status, 200)
         th.join(timeout=15)
-        self.assertFalse(th.is_alive(), 'server did not auto-exit after last page gone')
+        self.assertFalse(th.is_alive(), 'explicit shutdown did not stop serve()')
+        self.assertFalse(runtime.exists())
 
 
 def load_index():
@@ -167,8 +182,12 @@ class UiLifecycleInvariantTests(unittest.TestCase):
         self.assertNotIn("pb('sys'", self.html)
 
     def test_heartbeat_and_unsaved_guard(self):
-        self.assertIn('/api/heartbeat', self.html)
-        self.assertIn("addEventListener('pagehide'", self.html)
+        self.assertIn('/api/health', self.html)
+        self.assertIn('Reconnect / Restart Application', self.html)
+        self.assertIn('Connection interrupted', self.html)
+        # 1.9.0: tab close/hide must never stop the server
+        self.assertNotIn("addEventListener('pagehide',()=>beat(true))", self.html)
+        self.assertNotIn('Server stopped \\u2014 Application is closed', self.html)
         self.assertIn("addEventListener('beforeunload'", self.html)
         self.assertIn('unsaved changes', self.html)
 
@@ -188,7 +207,7 @@ class UiLifecycleInvariantTests(unittest.TestCase):
     def test_backend_lifecycle_surface(self):
         for needle in ('class ClientRegistry', '/api/shutdown', '/api/heartbeat',
                        'server.json', '_claim_windows_job', '0x00002000',
-                       'wal_checkpoint'):
+                       'wal_checkpoint', '_existing_instance_url'):
             self.assertTrue(needle in self.app or needle == 'wal_checkpoint',
                             needle)
         store = (ROOT / 'govclaim_store.py').read_text(encoding='utf-8')

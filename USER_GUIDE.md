@@ -36,12 +36,20 @@ folder together. The exact data-folder path is shown in the app under
    **Pharmacy & Consumables**, **Rate Catalogue**, **Custom Codes**,
    **Smart Search**, **Data & Backup** and **PDF Layout Settings**.
    Only the tools for the current section are shown.
-   To finish: click **Exit Application** (top-right) — it stops the
-   local server, closes the database and unlocks the application
-   folder so the folder can be moved or deleted normally. Closing the
-   last browser tab also stops the app automatically. If the current
-   bill has unsaved changes you will be asked to confirm first. Saved
-   data always stays in `GovClaim Studio_Data`.
+   The header shows the real server state (`Server running (local)`
+   once the backend is ready). The local server keeps running for
+   the whole session — scrolling, switching sections, PDF generation,
+   idle time or a delayed health check never stop it. A brief
+   interruption shows *Reconnecting…* and recovers automatically;
+   only a genuinely lost connection shows *Connection lost* with a
+   **Reconnect / Restart Application** button (your current bill is
+   preserved). To finish: click **Exit Application** (top-right) —
+   it checks for unsaved changes, stops the local server, closes the
+   database and unlocks the application folder so the folder can be
+   moved or deleted normally. Closing a browser tab alone does not
+   stop the server; launching the EXE again simply reopens the same
+   running application. Saved data always stays in
+   `GovClaim Studio_Data`.
 2. **Hospital bill upload** — choose the hospital PDF. Patient details,
    items and department totals are read automatically (offline, bundled
    PDF.js). The original PDF is archived in `Documents/`.
@@ -64,13 +72,22 @@ folder together. The exact data-folder path is shown in the app under
      are processed together (see the **Pharmacy & Consumables** section
      with category badges and filter). Pharmacy and Consumables are
      combined into **one DRGU100 entry** (no separate CNSU100 row for
-     Railway). In the Pharmacy & Consumables section you can set the
-     **Pharmacy Discount (%)** and **Consumables Discount (%)**
-     separately (both default to 10%); the settings are saved with the
-     bill. The printed bill shows only the discount percentage beside
-     DRGU100 (for example `Discount 10% Applied`, or `Discount Applied:
-     Pharmacy 10%, Consumables 5%`) — gross and discount amounts stay
-     visible in the app for internal review but are not printed.
+     Railway). The **Railway Discount Settings** (in the New Bill side
+     panel and in Pharmacy & Consumables) provide independent
+     **Pharmacy Discount (%)** and **Consumables Discount (%)** controls
+     (0-100%, both default to 10%, Railway only). Each net is computed
+     from the original undiscounted source amounts (integer-cents,
+     half-up rounding) and always recalculated from gross, so changing
+     a percentage never applies a discount twice; the chosen
+     percentages are saved with the bill and every revision. The main
+     bill shows only the percentage line beside the single DRGU100
+     entry (for example `Discount 10% Applied`, or `Pharmacy Discount
+     10% | Consumables Discount 5%`). Beneath the one continuous
+     PHARMACY BREAKUP annexure, the PDF prints a **PHARMACY FINANCIAL
+     SUMMARY** (Pharmacy Gross, Less Pharmacy Discount, Pharmacy Net,
+     Consumables Gross, Less Consumables Discount, Consumables Net,
+     Final Combined DRGU100 Net Total) whose final amount always
+     equals the DRGU100 amount in the main bill.
      Entries without an official package code appear as normal
      main-bill rows with a blank Package Code (no separate Other Items
      section), and Pharmacy + Consumables form one continuous
