@@ -114,6 +114,6 @@ never touched by shutdown.
 
 ## Release artifacts (v1.9.0)
 
-- `GovClaim.Studio.exe` — __EXE_SIZE__ bytes, SHA-256 `__EXE_SHA__`
-- `GovClaim-Studio-1.9.0-windows.zip` — __ZIP_SIZE__ bytes, SHA-256 `__ZIP_SHA__`
+- `GovClaim.Studio.exe` — 11,543,459 bytes, SHA-256 `f5d30656509b8b20fd1ba7204dd02574a42d5bf7f9d627b11c985c5af582c2d2`
+- `GovClaim-Studio-1.9.0-windows.zip` — 11,805,878 bytes, SHA-256 `086fc77702d763a9d7b7471228691bf68ea671249eaefa230747de3d34d233e9`
 - GitHub Release: https://github.com/v8byvishal/govnew/releases/tag/v1.9.0
