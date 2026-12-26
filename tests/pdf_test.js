@@ -238,7 +238,7 @@ console.log('synthetic_merge_manual.pdf written');
   // 1.3.0 CGHS portal paste: parser fidelity (verbatim sample rows,
   // space-separated variant, second batch, 65-row stress, rejection).
   const portalSrc = html.slice(html.indexOf('/*PORTALPARSE_START*/'), html.indexOf('/*PORTALPARSE_END*/'));
-  const PP = new Function(portalSrc + '; return { parsePortalPaste, parsePortalMoney, parsePortalAdj, parsePortalQty, fmtAdjPct };')();
+  const PP = new Function(portalSrc + '; return { parsePortalPaste, parsePortalMoney, parsePortalAdj, parsePortalQty, fmtAdjPct, portalTotalOf, portalAdjOf };')();
   const HDR = 'No.\tPackage Code\tPackage Type\tProcedure Cost\tStratification Cost\tQuantity\tPackage Cost\tAdj Factor\tTotal Amount';
   const sample = [HDR,
     '1\tCC001\tMedical\t\u20b95,400.00\tNot Available\t7\t\u20b937,800.00\t100%\t\u20b937,800.00',
@@ -272,6 +272,25 @@ console.log('synthetic_merge_manual.pdf written');
   const portalFx = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/synthetic_cghs_portal.json'), 'utf8'));
   fs.writeFileSync(path.join(outDir, 'cghs_portal_page.pdf'), generate(portalFx, 'page'));
   console.log('cghs portal PDFs + parser checks written (sample/second-batch/65-row verified)');
+  // 1.4.0 adversarial cases from the actual failed paste: serial with a
+  // dot, spaced rupee symbol, 4-letter codes, Indian lakh formatting.
+  const adv = PP.parsePortalPaste([
+    '1. WC001 Medical \u20b9 1,500.00 Not Available 7 \u20b9 10,500.00 100% \u20b9 10,500.00',
+    '6. CC011 Surgical \u20b9 4,500.00 Not Available 1 \u20b9 4,500.00 50% \u20b9 2,250.00',
+    '7. CC011 Surgical \u20b9 4,500.00 Not Available 1 \u20b9 4,500.00 25% \u20b9 1,125.00',
+    '8. DRGU100 Pharmacy \u20b9 12,000.00 Not Available 1 \u20b9 12,000.00 100% \u20b9 12,000.00',
+    '9. CNSU100 Consumables \u20b9 2,500.00 Not Available 2 \u20b9 5,000.00 100% \u20b9 5,000.00',
+    '10. RP001 Surgical \u20b9 5,96,177.65 Not Available 1 \u20b9 5,96,177.65 100% \u20b9 5,96,177.65',
+    '11. LB042 Medical \u20b9 800.00 Not Available 0.25 \u20b9 200.00 100% \u20b9 200.00',
+    '12.CN002 Medical \u20b9 350.00 Not Available 1 \u20b9 350.00 100% \u20b9 350.00',
+  ].join('\n'), 'BADVB');
+  if (adv.rows.length !== 8 || adv.rejected.length !== 0) throw new Error('adversarial parse failed: ' + JSON.stringify(adv));
+  const advExp = [['WC001', 1, 7, 1500, 10500], ['CC011', 6, 1, 4500, 2250], ['CC011', 7, 1, 4500, 1125], ['DRGU100', 8, 1, 12000, 12000], ['CNSU100', 9, 2, 2500, 5000], ['RP001', 10, 1, 596177.65, 596177.65], ['LB042', 11, 0.25, 800, 200], ['CN002', 12, 1, 350, 350]];
+  adv.rows.forEach((r, i2) => { const [c2, s2, q2, pc2, t2] = advExp[i2]; if (r.code !== c2 || r.serial !== s2 || r.qty !== q2 || r.procCost !== pc2 || r.total !== t2 || r.batchId !== 'BADVB' || !r.raw.includes(c2)) throw new Error('adversarial row mismatch: ' + JSON.stringify(r)); });
+  if (PP.portalTotalOf({ total: 5 }) !== 5 || PP.portalTotalOf({ final_total_amount: 9 }) !== 9 || PP.portalAdjOf({ adjPct: 25 }) !== 25 || PP.portalAdjOf({ adjustment_factor: 50 }) !== 50) throw new Error('portal legacy/snake readers wrong');
+  const fx65 = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/synthetic_cghs_portal65.json'), 'utf8'));
+  fs.writeFileSync(path.join(outDir, 'cghs_portal65_page.pdf'), generate(fx65, 'page'));
+  console.log('cghs portal adversarial + 65-row bill PDF verified');
 }
 
 // --- medicine merge unit checks (1.0.4: different rates stay separate) --

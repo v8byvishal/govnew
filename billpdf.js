@@ -57,6 +57,10 @@
 
   function cents(v) { return Math.round((+v || 0) * 100); }
   function fmtAdjPct(v) { return v == null ? '\u2014' : String(+((+v).toFixed(2))) + '%'; }
+  /* 1.4.0: portal rows carry the snake_case source model; 1.3.0 saved
+   * bills use camelCase. Accept both so old bills render identically. */
+  function portalTotalOf(p) { return p ? (p.final_total_amount != null ? p.final_total_amount : p.total) : null; }
+  function portalAdjOf(p) { return p ? (p.adjustment_factor != null ? p.adjustment_factor : p.adjPct) : null; }
   /* Railway Pharmacy 10% discount (1.2.0). Decimal-safe integer-cent
    * arithmetic: gross = sum of source item cents; discount = 10% of
    * gross rounded half-up to the nearest cent; net = gross - discount.
@@ -221,7 +225,7 @@
       else if (sn) rate = sn.rates && sn.rates[w] != null ? +sn.rates[w] : 0;
       else if (cu) { var cr = cu.rates || [cu.general_rate, cu.semi_rate, cu.private_rate]; rate = cr[w] == null ? 0 : +cr[w]; }
       else rate = x ? x[w + 1] : 0;
-      var amt = (scheme === 'CGHS' && r.portal && r.portal.total != null) ? +r.portal.total : Math.round(rate * r.qty * r.f * 100) / 100;
+      var amt = (scheme === 'CGHS' && r.portal && portalTotalOf(r.portal) != null) ? +portalTotalOf(r.portal) : Math.round(rate * r.qty * r.f * 100) / 100;
       total += amt;
       var src = null;
       for (var si = 0; si < sourceItems.length; si++) {
@@ -229,7 +233,7 @@
       }
       var desc = r.descOverride ? r.descOverride : sn ? sn.description : x ? x[0] : cu ? cu.description : (src || 'Code not in rate list');
       var curCol = (scheme === 'CGHS' && r.portal)
-        ? { content: fmtAdjPct(r.portal.adjPct), styles: { fontSize: 7 * sf, halign: 'right', cellPadding: { top: 1.96, bottom: 1.96, left: 0.4, right: 0.4 } } } : 'RS';
+        ? { content: fmtAdjPct(portalAdjOf(r.portal)), styles: { fontSize: 7 * sf, halign: 'right', cellPadding: { top: 1.96, bottom: 1.96, left: 0.4, right: 0.4 } } } : 'RS';
       var qtyShow = (scheme === 'CGHS' && r.portal) ? r.qty : r.qty * r.f; /* portal Qty is verbatim */
       return [r.code, desc, money(rate), qtyFmt(qtyShow), curCol, money(amt)];
     });

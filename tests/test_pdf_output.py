@@ -330,6 +330,19 @@ class PdfOutputTests(unittest.TestCase):
         self.assertLess(joined.index("CC011"), joined.index("GP009"))
         self.assertNotIn(" RS ", joined)  # Adj% replaces currency col here
 
+    def test_cghs_portal_65_rows_and_legacy_shape(self):
+        # 1.4.0: full 65-row portal bill (snake_case source model) plus
+        # the small fixture's legacy camelCase row render identically.
+        joined = self.joined("cghs_portal65_page")
+        self.assertEqual(joined.count("CC001"), 17)
+        self.assertIn("ADJ%", joined)
+        self.assertIn("6,99,120.00", joined)
+        self.assertIn("Six Lakh Ninety Nine Thousand One Hundred Twenty "
+                      "Rupees Only", joined)
+        self.assertGreaterEqual(joined.count("100%"), 17)
+        small = self.joined("cghs_portal_page")  # row 2 is legacy camelCase
+        self.assertIn("79,132.50", small)
+
     def test_small_page_mode_and_no_double_count(self):
         text = self.joined("synthetic_small_page")
         self.assertIn("1,360.00", text)

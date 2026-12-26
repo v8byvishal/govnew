@@ -142,7 +142,10 @@ class RailwayUiInvariantTests(unittest.TestCase):
                        'Imported rows:', "portalMode=s=='CGHS'"):
             self.assertIn(needle, self.html)
         self.assertIn("portalMode ? { content: 'ADJ%'", self.pdf)
-        self.assertIn("r.portal.total", self.pdf)
+        self.assertIn("portalTotalOf(r.portal)", self.pdf)
+        self.assertIn('source_serial_number', self.html)
+        self.assertIn('Catalogue Match Unverified', self.html)
+        self.assertIn('overflow-y:auto', self.html)
         self.assertNotIn('codes loaded', self.html)
 
     def test_code_extraction_service(self):

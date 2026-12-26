@@ -80,8 +80,15 @@ folder together. The exact data-folder path is shown in the app under
      Bill** imports them exactly as pasted (Procedure Cost as Rate,
      portal Quantity, Adjustment Factor column, portal Final Total
      Amount — never re-adjusted or re-priced, repeated codes kept as
-     separate rows in source order). Or add codes manually with
-     **Code + Qty** (official workbook rates).
+     separate rows in source order). Tab-separated pastes, browser
+     copies (including `₹ 1,500.00` with a spaced rupee sign), Indian
+     number formatting (`5,96,177.65`), serial numbers like `1.` and
+     optional/repeated headers are all handled. A portal code that is
+     not in the workbook (for example DRGU100 or CNSU100) still imports
+     with its portal values untouched and is flagged *Portal Source —
+     Catalogue Match Unverified* for your review. Or add codes manually
+     with **Code + Qty** (official workbook rates). The Patient Details
+     panel stays visible on the left while you scroll the bill.
 5. Check the flagged lines: red hospital-rate differences, edited rows
    (blue, with the previous value shown), and the *milaan*
    reconciliation against hospital department totals.

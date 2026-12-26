@@ -2,16 +2,137 @@
  "scheme": "CGHS",
  "ward": 0,
  "merge": false,
- "settings": {"paper": "A4", "orient": "portrait", "top": 44.2, "right": 11, "bottom": 69, "left": 12, "font": 11},
+ "settings": {
+  "paper": "A4",
+  "orient": "portrait",
+  "top": 44.2,
+  "right": 11,
+  "bottom": 69,
+  "left": 12,
+  "font": 11
+ },
  "data": {
-  "p": {"bill": "33540", "billRef": "33540", "ip": "BPLIP44062", "name": "Portal Test Patient", "date": "06/12/2026", "age": "60Y/ 0M", "doa": "01/12/2026 09:00 AM", "dod": "06/12/2026 10:00 AM"},
+  "p": {
+   "bill": "33540",
+   "billRef": "33540",
+   "ip": "BPLIP44062",
+   "name": "Portal Test Patient",
+   "date": "06/12/2026",
+   "age": "60Y/ 0M",
+   "doa": "01/12/2026 09:00 AM",
+   "dod": "06/12/2026 10:00 AM"
+  },
   "rows": [
-   {"code": "CC001", "qty": 7, "f": 1, "fix": true, "manualRate": 5400, "portal": {"pkgType": "Medical", "stratCost": "Not Available", "procCost": 5400, "packageCost": 37800, "adjPct": 100, "total": 37800, "line": 2}},
-   {"code": "CC001", "qty": 7, "f": 1, "fix": true, "manualRate": 5400, "portal": {"pkgType": "Medical", "stratCost": "Not Available", "procCost": 5400, "packageCost": 37800, "adjPct": 100, "total": 37800, "line": 3}},
-   {"code": "CC011", "qty": 1, "f": 0.5, "fix": true, "manualRate": 4500, "portal": {"pkgType": "Surgical", "stratCost": "Not Available", "procCost": 4500, "packageCost": 4500, "adjPct": 50, "total": 2250, "line": 4}},
-   {"code": "CC011", "qty": 1, "f": 0.25, "fix": true, "manualRate": 4500, "portal": {"pkgType": "Surgical", "stratCost": "Not Available", "procCost": 4500, "packageCost": 4500, "adjPct": 25, "total": 1125, "line": 5}},
-   {"code": "GP009", "qty": 1, "f": 0.25, "fix": true, "manualRate": 630, "portal": {"pkgType": "Surgical", "stratCost": "Not Available", "procCost": 630, "packageCost": 630, "adjPct": 25, "total": 157.5, "line": 6}}
+   {
+    "code": "CC001",
+    "qty": 7,
+    "f": 1,
+    "fix": true,
+    "manualRate": 5400,
+    "portal": {
+     "source_serial_number": 1,
+     "package_code": "CC001",
+     "package_type": "Medical",
+     "procedure_cost": 5400,
+     "stratification_cost": "Not Available",
+     "quantity": 7,
+     "package_cost": 37800,
+     "adjustment_factor": 100,
+     "final_total_amount": 37800,
+     "source_row_text": "",
+     "catalogue_match_status": "Matched",
+     "source_batch_identifier": "BFIXTURE"
+    }
+   },
+   {
+    "code": "CC001",
+    "qty": 7,
+    "f": 1,
+    "fix": true,
+    "manualRate": 5400,
+    "portal": {
+     "pkgType": "Medical",
+     "stratCost": "Not Available",
+     "procCost": 5400,
+     "packageCost": 37800,
+     "adjPct": 100,
+     "total": 37800,
+     "line": 3
+    }
+   },
+   {
+    "code": "CC011",
+    "qty": 1,
+    "f": 0.5,
+    "fix": true,
+    "manualRate": 4500,
+    "portal": {
+     "source_serial_number": 3,
+     "package_code": "CC011",
+     "package_type": "Surgical",
+     "procedure_cost": 4500,
+     "stratification_cost": "Not Available",
+     "quantity": 1,
+     "package_cost": 4500,
+     "adjustment_factor": 50,
+     "final_total_amount": 2250,
+     "source_row_text": "",
+     "catalogue_match_status": "Matched",
+     "source_batch_identifier": "BFIXTURE"
+    }
+   },
+   {
+    "code": "CC011",
+    "qty": 1,
+    "f": 0.25,
+    "fix": true,
+    "manualRate": 4500,
+    "portal": {
+     "source_serial_number": 4,
+     "package_code": "CC011",
+     "package_type": "Surgical",
+     "procedure_cost": 4500,
+     "stratification_cost": "Not Available",
+     "quantity": 1,
+     "package_cost": 4500,
+     "adjustment_factor": 25,
+     "final_total_amount": 1125,
+     "source_row_text": "",
+     "catalogue_match_status": "Matched",
+     "source_batch_identifier": "BFIXTURE"
+    }
+   },
+   {
+    "code": "GP009",
+    "qty": 1,
+    "f": 0.25,
+    "fix": true,
+    "manualRate": 630,
+    "portal": {
+     "source_serial_number": 5,
+     "package_code": "GP009",
+     "package_type": "Surgical",
+     "procedure_cost": 630,
+     "stratification_cost": "Not Available",
+     "quantity": 1,
+     "package_cost": 630,
+     "adjustment_factor": 25,
+     "final_total_amount": 157.5,
+     "source_row_text": "",
+     "catalogue_match_status": "Matched",
+     "source_batch_identifier": "BFIXTURE"
+    }
+   }
   ],
-  "items": [], "ex": [], "pp": [], "off": {}, "hr": {}, "auto": true, "sum": {}, "lines": [], "manualMerges": {}, "docId": "cghs-portal-fixture"
+  "items": [],
+  "ex": [],
+  "pp": [],
+  "off": {},
+  "hr": {},
+  "auto": true,
+  "sum": {},
+  "lines": [],
+  "manualMerges": {},
+  "docId": "cghs-portal-fixture"
  }
 }
