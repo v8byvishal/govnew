@@ -79,3 +79,11 @@ what actually reached the bill (₹0.00 total in the screenshot).
 - Full suite OK (incl. legacy CGHS golden-layout tests proving
   non-portal CGHS unchanged), selftest, both legacy DOM suites,
   packaged-EXE Windows CI (branch + tag, lifecycle smoke).
+
+## Release v1.3.0
+
+- https://github.com/v8byvishal/govnew/releases/tag/v1.3.0
+- EXE: 11,408,782 bytes, SHA-256 `8ffbd1745668656a7605a49974208b411205191ffa29328a6e8dd8cd04f1d382`
+- ZIP: 11,669,812 bytes, SHA-256 `1083592cfaa369489912a6ae7bba141b5c114e7fbeeedbad2ab1d5ef4aad25f2`
+- Tag CI run 51945439759 passed (packaged EXE smoke + lifecycle).
+- Sample CGHS portal PDF + render: `docs/visual-regression-1.3.0/`.
