@@ -92,3 +92,13 @@ Re-upload the bill and the same panel/PDF checks run unchanged against
 the extracted rows; the department names of the two items in the real
 bill may differ from the fixture's, which does not affect behaviour
 (any non-annex department is handled) but should be eyeballed once.
+
+## Release v2.2.0
+
+- Release: https://github.com/v8byvishal/govnew/releases/tag/v2.2.0
+- `GovClaim.Studio.exe` — 11,549,657 bytes — SHA-256 `bf5eece5c033b13e08eb75ab7ad1e60cbd68716eaa8ab49ffecdfca188ea1a6a`
+- `GovClaim-Studio-2.2.0-windows.zip` — 11,814,288 bytes — SHA-256 `974c7701b29903e10f471d9c0149fafabd12ca1db73ee9c7ad59bb10219d419c`
+- `SHA256SUMS.txt` — 356 bytes — SHA-256 `80a0172ffc55a4e7c7988fb0ba3b493f576917ccae10d519c031f69d179d04dc`
+- Code commit `0490cc7`; branch CI `52265812203` success; tag CI `52266303253` success
+  (packaged EXE verified: v2.2.0 UI with codeless panel + Add Other Item,
+  lifecycle smoke checks).
