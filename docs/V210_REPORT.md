@@ -101,3 +101,14 @@ column geometry differs from the parser's documented columns.
 **Action needed:** please re-upload `45953.pdf` and the generated
 `(2).pdf` so checks 12/14, the page 5–7 layout comparison and the
 side-by-side report can be completed against the real bill.
+
+## Release v2.1.0
+
+- Release: https://github.com/v8byvishal/govnew/releases/tag/v2.1.0
+- `GovClaim.Studio.exe` — 11,547,562 bytes — SHA-256 `0ed1c1982127ba45d3829210672af0128df497aa5e9b44216bb3f9257427d66a`
+- `GovClaim-Studio-2.1.0-windows.zip` — 11,811,065 bytes — SHA-256 `d072f3aec745eba55cfe7d65e5ca24b64edf0f8ede18038d9a23b4fa80335106`
+- `SHA256SUMS.txt` — 356 bytes — SHA-256 `1d23fc7953a6a504223dd13c00880d6a685fbc6fb064f7aa5e42b15d10fbeae2`
+- Code commit `ae13183`; branch CI `52251733874` success; tag CI `52252157345` success
+  (packaged EXE verified: v2.1.0 UI, authoritative merge present, no
+  `merge:false`, no alphabetical pharmacy sort in packaged UI/billpdf.js,
+  lifecycle smoke checks).
