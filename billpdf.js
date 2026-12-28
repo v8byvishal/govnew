@@ -153,7 +153,8 @@
       o.diffRates = Object.keys(o.rateCents).length > 1;
       o.manualMerged = !!man[normKey(o.name)];
       return o;
-    }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
+    }); /* 2.1.0: first-occurrence (original source) order is preserved in
+        * the order array — merged lists are NEVER alphabetically sorted. */
   }
 
   /* Shared page geometry: the PDF renderer AND the on-screen live paper
@@ -469,12 +470,14 @@
       doc.setFont(fontName, 'bold'); doc.setFontSize(11 * sf); doc.setTextColor(0, 0, 0);
       doc.text(headingText, L, hy + 4.2 * sy);
       hy += 6 * sy;
-      var rowsA = (merged || []).map(function (i) {
+      var rowsA = (merged || []).map(function (i, idx) {
         var ids = pharmIdentLine(i);
         var codes = (i.pcodes && i.pcodes.length) ? i.pcodes : (i.pcode ? [i.pcode] : []);
         var discs = (i.discPcts && i.discPcts.length) ? i.discPcts : (i.discPct != null ? [i.discPct] : []);
-        var sl = (i.serials && i.serials.length) ? i.serials[0] : (i.serial || '');
-        return [String(sl), codes.join(', '),
+        /* 2.1.0: fresh sequential serial matching final display order
+         * (continues across pages); original source serials remain
+         * stored on the item (serials[]/sources[]) for audit only. */
+        return [String(idx + 1), codes.join(', '),
           { content: ids ? i.name + '\n' + ids : i.name, styles: { halign: 'left', cellPadding: { top: 1.96, bottom: 1.96, left: 0.4, right: 0.4 } } },
           qtyFmt(i.qty), money(i.rate), discs.join(', '), money(i.amt)];
       });

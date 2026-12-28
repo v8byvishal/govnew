@@ -145,6 +145,17 @@ const kare = merged.find(i => i.name.startsWith('KARE JET'));
 /* 8. approved merge count */
 check('8 merged pharmacy entries = 6 (9 -> 6)', merged.length === 6, 'got ' + merged.length);
 
+/* 2.1.0 original source order: merged entries stay at FIRST occurrence */
+check('2.1 merged list preserves original source order (never alphabetical)',
+  merged.map(i => i.name.split(' ')[0] + '@' + (i.hsns[0] || '')).join(',') ===
+  'KARE@90183100,MEDICINE@,MEDICINE@,PRIVAMED@30049000,PRIVAMED@30049010,CETIRIZINE@30038012',
+  merged.map(i => i.name).join(' | '));
+check('2.1 KARE merged entry sits at its first occurrence (index 0), serials retained internally',
+  merged[0].name.startsWith('KARE JET') && merged[0].serials.join(',') === '1,2,3',
+  'first=' + (merged[0] && merged[0].name));
+check('2.1 different-rate MEDICINE A rows keep source positions 2 and 3',
+  merged[1].qty === 5 && cents(merged[1].rate) === 10000 && merged[2].qty === 3 && cents(merged[2].rate) === 12000);
+
 /* 9. eligible same-name/same-rate merge (documented example) */
 check('9 KARE JET 3+1+3 @40.35 -> qty 7, amt 282.45',
   kare && kare.qty === 7 && cents(kare.rate) === 4035 && cents(kare.amt) === 28245,

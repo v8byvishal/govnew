@@ -34,12 +34,13 @@ def run_node(args, timeout=300):
 
 class Pharm200StaticTests(unittest.TestCase):
     def test_version_200_everywhere(self):
-        self.assertIn('VERSION = "2.0.0"', (ROOT / "app.py").read_text(encoding="utf-8"))
-        self.assertIn("const APP_VERSION='2.0.0'", HTML)
-        self.assertIn('default="2.0.0"', (ROOT / "tools/make_release.py").read_text(encoding="utf-8"))
+        # version strings track the current release (2.1.0)
+        self.assertIn('VERSION = "2.1.0"', (ROOT / "app.py").read_text(encoding="utf-8"))
+        self.assertIn("const APP_VERSION='2.1.0'", HTML)
+        self.assertIn('default="2.1.0"', (ROOT / "tools/make_release.py").read_text(encoding="utf-8"))
         wf = (ROOT / ".github/workflows/build-windows.yml").read_text(encoding="utf-8")
-        self.assertIn("GovClaim-Studio-2.0.0-windows.zip", wf)
-        self.assertNotIn("GovClaim-Studio-1.9.0-windows.zip", wf)
+        self.assertIn("GovClaim-Studio-2.1.0-windows.zip", wf)
+        self.assertNotIn("GovClaim-Studio-2.0.0-windows.zip", wf)
 
     def test_one_authoritative_merge_both_pdf_paths(self):
         self.assertIn("function mergePharmList(", HTML)
@@ -108,6 +109,12 @@ class Pharm200NodeTests(unittest.TestCase):
         self.assertIn("282.45", flat)
         self.assertNotIn("121.05", flat)
         self.assertIn("1,552.45", flat)  # pharmacy subtotal unchanged by merging
+        # 2.1.0: original source order (KARE first occurrence leads) with
+        # fresh sequential serials; old source serial 8 not displayed.
+        self.assertIn("1 100438 KARE JET", flat)
+        self.assertIn("6 400001 CETIRIZINE", flat)
+        self.assertNotIn("8 400001", flat)
+        self.assertLess(flat.index("KARE JET"), flat.index("CETIRIZINE"))
         # different rates remain two rows; different HSNs remain two rows
         self.assertIn("100.00", flat)
         self.assertIn("120.00", flat)

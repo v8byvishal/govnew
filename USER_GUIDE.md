@@ -181,7 +181,14 @@ folder together. The exact data-folder path is shown in the app under
 ## Medicine merging
 
 With **Medicine merge** on, pharmacy items merge only when the *exactly
-same normalized full name* **and the same source rate** match. When the
+same normalized full name* **and the same source rate** match. A merged
+entry always stays at the **first occurrence** of that medicine in the
+original hospital bill: quantities and amounts from later duplicates are
+added there and the later display rows are removed. The list is never
+alphabetically sorted — it keeps the original hospital order, and the
+displayed serial numbers are a fresh sequence (1, 2, 3…) matching that
+order (continuing across PDF pages). The original hospital serial numbers
+are kept internally on each record for audit/traceability. When the
 same name appears at different source rates, the entries stay **separate
 by default** (on screen and in the PDF, with their original rates) — the
 app shows a review note and you may choose **Merge Manually** (after a
@@ -193,7 +200,7 @@ are different full names and are never merged (similar names are only
 flagged for manual checking). Merging never changes any total, and no
 internal review labels ever appear in the generated PDF.
 
-### Pharmacy source data and hospital-format breakup (2.0.0)
+### Pharmacy source data and hospital-format breakup (2.0.0, refined 2.1.0)
 
 When a hospital bill PDF is uploaded, every pharmacy/consumable entry
 keeps **all of its original identifiers**: serial number, numeric Item
@@ -207,7 +214,9 @@ be expanded to inspect each source record).
 
 The same single merged presentation is used on screen, in the saved bill
 and in the generated PDF — the PDF never prints the unmerged source rows
-when merge is on. Entries with the same name and rate but **different
+when merge is on. Rows keep their original hospital order (merged entries
+sit at their first occurrence), and both the screen and the PDF show
+fresh sequential serial numbers matching that order. Entries with the same name and rate but **different
 HSN codes** are not auto-merged.
 
 In the generated PDF the pharmacy section now follows the original
