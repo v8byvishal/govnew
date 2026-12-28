@@ -227,6 +227,44 @@ each item name, the HSN/PMIS line is printed in smaller text (for
 example `HSN: 90183100 | PMIS: PMIS404986568`). Headers repeat on every
 page and the section subtotal is the exact sum of the merged rows.
 
+## Items without CGHS Code (CGHS only, 2.2.0)
+
+Hospital bills sometimes contain services or charges that have no
+applicable CGHS package code. Such entries are collected in the
+**Items without CGHS Code** panel (below the bill preview). Their
+Package Code stays **blank** — the application never invents or
+auto-assigns a code.
+
+For each item you can:
+
+- **Edit** — change the Particular/Description, Rate (₹), Quantity and
+  Source/Remarks. The Amount recalculates immediately (decimal-safe);
+  the original extracted values are preserved and shown under the item.
+  If you later verify a genuine catalogue code, type it in the optional
+  Verified Package Code field: it is accepted only if it exists in the
+  official/custom catalogue, and the item then becomes a normal coded
+  main-bill row. Any other text is refused with a note.
+- **Remove** (with confirmation) — the item leaves the bill total and
+  every PDF, but its source record is retained. **Undo Remove**
+  restores it.
+- **Choose where it appears** (“Show in”):
+  - *Other Items section* (default, unchanged totals): shown in the
+    separate OTHER ITEMS annexure with its own subtotal; not added to
+    the main total.
+  - *Include in Main Bill*: shown as a blank-code row in the main bill
+    with its real description, rate and quantity, and counted exactly
+    once in the main total and amount-in-words.
+  - *Exclude from Final Claim*: kept internally only; it appears in
+    neither the PDF nor any total.
+
+**+ Add Other Item** lets you add a codeless charge manually
+(description, rate, quantity, auto-calculated amount, source/remarks).
+
+All operations (additions, edits, removals, restorations and placement
+choices) are saved with the bill; reopening restores the exact state,
+and saving a changed reopened bill creates a new revision. This panel
+is **CGHS only** — Railway bills are completely unaffected.
+
 ## Owner security, custom codes and code review
 
 The application owner is fixed as **Vishal Chauhan Admin** and cannot be

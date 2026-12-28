@@ -296,7 +296,13 @@
         body.push([cfg[0], cfg[1], money(a), '1', 'RS', money(a)]);
       }
     });
-    var otherItems = (d.items || []).filter(function (i) { return !i.code && !input.isAn(i) && i.dept !== 'Room Rent'; });
+    /* 2.2.0 (CGHS only): codeless items carry a placement choice —
+     * 'main' items appear once as blank-code main-bill rows (via their
+     * linked rows[] entry), 'exclude'/'rm' items are omitted entirely
+     * (source records retained in the saved bill). Default/absent
+     * placement keeps the pre-2.2.0 Other Items annexure behaviour.
+     * Railway is explicitly untouched by this filter. */
+    var otherItems = (d.items || []).filter(function (i) { return !i.code && !input.isAn(i) && i.dept !== 'Room Rent' && (scheme === 'Railway' || (!i.rm && i.place !== 'main' && i.place !== 'exclude')); });
     /* 1.2.2 (Railway only): unrecognized-code entries are normal
      * main-bill rows with a BLANK Package Code (no code invented, source
      * identifiers in descriptions stay plain text), included in the

@@ -64,10 +64,12 @@ jobs:
             if ($page -notmatch "Exit Application") { throw "Packaged UI missing Exit Application button" }
             if ($page -notmatch "Live Paper Preview") { throw "Packaged UI missing live paper preview" }
             if ($page -notmatch "data-nav") { throw "Packaged UI missing section navigation" }
-            if ($page -notmatch "APP_VERSION='2\.1\.0'") { throw "Packaged UI is not v2.1.0" }
+            if ($page -notmatch "APP_VERSION='2\.2\.0'") { throw "Packaged UI is not v2.2.0" }
             if ($page -notmatch "mergePharmList") { throw "Packaged UI missing authoritative pharmacy merge" }
             if ($page -match "merge:false") { throw "Packaged UI still hardcodes merge:false (View PDF ignores merged presentation)" }
             if ($page -match "localeCompare") { throw "Packaged UI still alphabetically sorts the pharmacy merge (2.1.0 requires first-occurrence order)" }
+            if ($page -notmatch "codelessPanelHtml") { throw "Packaged UI missing CGHS items-without-code management panel (2.2.0)" }
+            if ($page -notmatch "Add Other Item") { throw "Packaged UI missing Add Other Item action" }
             if ($page -notmatch "Railway Discount Settings") { throw "Packaged UI missing Railway Discount Settings" }
             if ($page -notmatch "Reconnect / Restart Application") { throw "Packaged UI missing reconnect recovery action" }
             if ($billpdf -notmatch "PHARMACY FINANCIAL SUMMARY") { throw "Packaged billpdf.js missing Pharmacy Financial Summary" }
@@ -81,7 +83,7 @@ jobs:
             if ($page -notmatch "Load into Bill") { throw "Packaged UI missing direct Load into Bill portal import" }
             if ($page -match "Portal import preview|Add Rows to Bill") { throw "Packaged UI contains superseded portal preview workflow" }
             if ($page -match "Auto 100/50/25%") { throw "Packaged UI still contains removed legacy auto rule" }
-            Write-Host "Packaged UI verified (section navigation, live preview, Exit, v2.1.0 finalize workflow + register + Railway discounts + pharmacy identifiers in source order)"
+            Write-Host "Packaged UI verified (section navigation, live preview, Exit, v2.2.0 finalize workflow + register + Railway discounts + pharmacy identifiers in source order + CGHS other-items panel)"
             $regTmp = Join-Path $env:TEMP "govclaim-register-smoke.xlsx"
             Invoke-WebRequest -Uri "http://127.0.0.1:18766/api/register/download" -OutFile $regTmp
             $regHead = [System.IO.File]::ReadAllBytes($regTmp)[0..1]
@@ -167,7 +169,7 @@ jobs:
         with:
           name: GovClaim-Studio-windows
           path: |
-            release/GovClaim-Studio-2.1.0-windows.zip
+            release/GovClaim-Studio-2.2.0-windows.zip
             release/SHA256SUMS.txt
             screenshots/*.png
           if-no-files-found: warn
@@ -177,7 +179,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $zip = "release/GovClaim-Studio-2.1.0-windows.zip"
+          $zip = "release/GovClaim-Studio-2.2.0-windows.zip"
           $exe = "dist/GovClaim Studio.exe"
           $zipHash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
           $exeHash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
@@ -186,9 +188,9 @@ jobs:
 
           - Unzip, then double-click **GovClaim Studio.exe**. All data is stored in the sibling **GovClaim Studio_Data** folder (created on first run, preserved across updates).
           - GovClaim Studio.exe: $((Get-Item $exe).Length) bytes, SHA-256: $exeHash
-          - GovClaim-Studio-2.1.0-windows.zip: $((Get-Item $zip).Length) bytes, SHA-256: $zipHash
+          - GovClaim-Studio-2.2.0-windows.zip: $((Get-Item $zip).Length) bytes, SHA-256: $zipHash
 
-          2.1.0 corrects Pharmacy merge order and serial numbering. Merged pharmacy entries now stay at their FIRST occurrence in the original hospital bill — the final list preserves original source order and is never alphabetically sorted — and displayed serial numbers are fresh sequential 1, 2, 3… matching display order (continuing across PDF pages), while original source serials remain stored internally for audit. All v2.0.0 identifier preservation (serial, Item Code, HSN, PMIS, discount %, qty, rate, amount), the single authoritative merged list shared by screen/saved bill/PDF, the hospital-format pharmacy section and the approved merge rules (same identity + same rate merge; different rates or different HSNs stay separate) are unchanged. CGHS billing/portal behaviour, Railway discounts/DRGU100 and the v1.9.0 server lifecycle are untouched. Includes the full offline workflow, bundled PDF.js, workbook rates, the optional Railway procedure rule, Owner Admin custom codes, Smart Search, the automatic Finance Excel Bill Register, and backup/restore. Verify any download with `SHA256SUMS.txt`. See USER_GUIDE.md inside the ZIP.
+          2.2.0 adds complete management for CGHS items without a package code. The read-only “Items without CGHS code” list becomes a compact panel (CGHS only): add items manually (+ Add Other Item — particulars, rate, quantity, auto amount, source/remarks; Package Code stays blank, never invented), edit description/rate/quantity/source with immediate decimal-safe amount recalculation and the original extracted values preserved, remove items with confirmation and Undo Remove (source records retained), and choose per item whether it stays in the separate Other Items section (default, unchanged totals), moves into the Main Bill as a blank-code row counted exactly once, or is excluded from the final claim. A verified catalogue code can be assigned in Edit; everything persists across save/reopen/revision. Railway processing, DRGU100, discounts, CGHS portal/calculations and pharmacy handling are untouched. Includes the full offline workflow, bundled PDF.js, workbook rates, the optional Railway procedure rule, Owner Admin custom codes, Smart Search, the automatic Finance Excel Bill Register, and backup/restore. Verify any download with `SHA256SUMS.txt`. See USER_GUIDE.md inside the ZIP.
           "@
           $shotInfo = "Interface screenshots: none captured on this runner (see workflow log)."
           if (Test-Path "screenshots") {
