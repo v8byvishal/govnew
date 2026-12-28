@@ -99,3 +99,14 @@ remain **unverified against the real bill** and are not claimed here.
 Re-upload the two PDFs and the same harness/reconcile tool will run the
 full check list against them unchanged; no code change should be needed
 unless the real column layout differs from the documented one.
+
+## Release v2.0.0
+
+- Release: https://github.com/v8byvishal/govnew/releases/tag/v2.0.0
+- `GovClaim.Studio.exe` — 11,545,817 bytes — SHA-256 `18535dd0d4e6aa8b3c3b28f541b823c70b324d25a4b76351157c0af6faade6f0`
+- `GovClaim-Studio-2.0.0-windows.zip` — 11,808,519 bytes — SHA-256 `82c9f462db755e4c2a6de7d2c4eaaacebf85608c8cb4f808e7387dc36643b314`
+- `SHA256SUMS.txt` — 356 bytes — SHA-256 `6821a904d6d45a4b33a475c57f8de9909e3dc720baa273d109c561c07d63d969`
+- Code commit `87694cd`; branch CI `52248822306` success; tag CI `52249181480` success
+  (packaged-EXE verified: v2.0.0 UI, authoritative merge present, no
+  `merge:false`, hospital pharmacy annexure in packaged billpdf.js,
+  lifecycle smoke checks).
