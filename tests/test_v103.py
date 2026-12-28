@@ -333,7 +333,7 @@ class FrontendV103Tests(unittest.TestCase):
         for src in (self.html, self.billpdf):
             self.assertIn("diffRates", src)
             self.assertNotIn("Different Source Rates", src)
-        self.assertIn("Inspect source rates", self.html)
+        self.assertIn("Inspect source records", self.html)
         self.assertIn("isPharm=/pharmacy/i.test(t)", self.html)
         self.assertIn("data-manualmerge", self.html)
         self.assertIn("kept separate by default", self.html)

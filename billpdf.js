@@ -131,13 +131,16 @@
     var m = {}, order = [];
     list.forEach(function (src) {
       var full = normKey(src.name);
-      var k = isPharmacy ? (man[full] ? full : full + '|' + cents(src.rate)) : full + '|' + cents(src.rate);
+      var k = isPharmacy ? (man[full] ? full : full + '|' + cents(src.rate) + '|' + String(src.hsn || '').trim()) : full + '|' + cents(src.rate) + '|' + String(src.hsn || '').trim();
       var o = m[k];
       if (!o) {
-        o = m[k] = Object.assign({}, src, { qtyU: 0, amtC: 0, c: 0, sources: [], rateCents: {} });
+        o = m[k] = Object.assign({}, src, { qtyU: 0, amtC: 0, c: 0, sources: [], rateCents: {}, pcodes: [], hsns: [], pmisList: [], serials: [], discPcts: [] });
         order.push(o);
       }
-      o.sources.push({ name: src.name, qty: +src.qty || 0, rate: +src.rate || 0, amt: +src.amt || 0 });
+      o.sources.push({ serial: src.serial || '', pcode: src.pcode || '', name: src.name, qty: +src.qty || 0, rate: +src.rate || 0, amt: +src.amt || 0, hsn: src.hsn || '', pmis: src.pmis || '', discPct: src.discPct == null ? null : src.discPct, pg: src.pg || '' });
+      var pushU = function (arr, v) { if (v != null && v !== '' && arr.indexOf(v) < 0) arr.push(v); };
+      pushU(o.pcodes, src.pcode); pushU(o.hsns, src.hsn); pushU(o.pmisList, src.pmis); pushU(o.serials, src.serial);
+      if (src.discPct != null) pushU(o.discPcts, +src.discPct);
       o.qtyU += qtyUnits(src.qty);
       o.amtC += cents(src.amt);
       o.c++;
@@ -439,6 +442,67 @@
       }));
       return doc.lastAutoTable.finalY;
     }
+    /* 2.0.0 hospital-format Pharmacy annexure: heading from the source
+     * department (e.g. "IP Pharmacy (999311)" when the department code
+     * was captured during extraction; never invented otherwise), with
+     * SL. No. | Item Code | Particulars (name + HSN/PMIS line) | Qty |
+     * Rate | Discount (%) | Amount. Every preserved source identifier
+     * is shown; missing identifiers stay blank. */
+    function pharmHeadingFor(items, fallback) {
+      var list = items || [];
+      for (var q = 0; q < list.length; q++) {
+        if (list[q].deptCode) return String(list[q].dept || fallback) + ' (' + list[q].deptCode + ')';
+      }
+      return fallback;
+    }
+    function pharmIdentLine(i) {
+      var hs = (i.hsns && i.hsns.length) ? i.hsns : (i.hsn ? [i.hsn] : []);
+      var pm = (i.pmisList && i.pmisList.length) ? i.pmisList : (i.pmis ? [i.pmis] : []);
+      var parts = [];
+      if (hs.length) parts.push('HSN: ' + hs.join(', '));
+      if (pm.length) parts.push('PMIS: ' + pm.join(', '));
+      return parts.join(' | ');
+    }
+    function pharmAnnexTable(headingText, merged, startY) {
+      var hy = startY;
+      if (hy > endY() - 24 * sy) { doc.addPage(); hy = TOP; }
+      doc.setFont(fontName, 'bold'); doc.setFontSize(11 * sf); doc.setTextColor(0, 0, 0);
+      doc.text(headingText, L, hy + 4.2 * sy);
+      hy += 6 * sy;
+      var rowsA = (merged || []).map(function (i) {
+        var ids = pharmIdentLine(i);
+        var codes = (i.pcodes && i.pcodes.length) ? i.pcodes : (i.pcode ? [i.pcode] : []);
+        var discs = (i.discPcts && i.discPcts.length) ? i.discPcts : (i.discPct != null ? [i.discPct] : []);
+        var sl = (i.serials && i.serials.length) ? i.serials[0] : (i.serial || '');
+        return [String(sl), codes.join(', '),
+          { content: ids ? i.name + '\n' + ids : i.name, styles: { halign: 'left', cellPadding: { top: 1.96, bottom: 1.96, left: 0.4, right: 0.4 } } },
+          qtyFmt(i.qty), money(i.rate), discs.join(', '), money(i.amt)];
+      });
+      rowsA.push(['', '', { content: 'Total', styles: { halign: 'right', fontStyle: 'bold', cellPadding: { top: 1.96, bottom: 1.96, left: 0.4, right: 0.4 } } }, '', '', '', money((merged || []).reduce(function (n, i) { return n + cents(i.amt); }, 0) / 100)]);
+      doc.autoTable(Object.assign({}, tableStyles, {
+        margin: tblMargin,
+        startY: hy,
+        head: [['SL. No.', 'Item Code', 'Particulars / Item Name', 'Qty', 'Rate (₹)', 'Discount (%)', 'Amount (₹)']],
+        body: rowsA,
+        columnStyles: {
+          0: { cellWidth: 12 * sx, halign: 'right' },
+          1: { cellWidth: 19 * sx },
+          2: { cellWidth: 80 * sx },
+          3: { cellWidth: 13 * sx, halign: 'right' },
+          4: { cellWidth: 21 * sx, halign: 'right' },
+          5: { cellWidth: 15 * sx, halign: 'right' },
+          6: { cellWidth: 27 * sx, halign: 'right', fontStyle: 'bold' }
+        }
+      }));
+      return doc.lastAutoTable.finalY;
+    }
+    /* Authoritative merged presentation (2.0.0): index.html computes
+     * the merged Pharmacy/Consumables lists with its single merge
+     * engine and passes them in input.mergedLists. The renderer uses
+     * them verbatim — it never re-derives a competing merge. The
+     * groupedMerge fallback serves direct/legacy callers only. */
+    var pharmMergedL = (input.mergedLists && input.mergedLists.pharm) ? input.mergedLists.pharm : null;
+    var consMergedL = (input.mergedLists && input.mergedLists.cons) ? input.mergedLists.cons : null;
     var pharmItems = allItems.filter(input.isPh);
     var consItems = allItems.filter(input.isCn);
     /* 1.2.2 (Railway only): ONE continuous PHARMACY BREAKUP — pharmacy
@@ -448,18 +512,21 @@
     var railwayAnnex = scheme === 'Railway' && (pharmItems.length > 0 || consItems.length > 0);
     function combinedAnnexList() { return pharmItems.concat(consItems); }
     function combinedAnnexMerged() {
-      return groupedMerge(pharmItems, merge, true, manualMerges)
-        .concat(groupedMerge(consItems, merge, false, manualMerges));
+      var ph = pharmMergedL || groupedMerge(pharmItems, merge, true, manualMerges);
+      var cn = consMergedL || groupedMerge(consItems, merge, false, manualMerges);
+      return ph.concat(cn);
     }
+    function pharmMergedRows() { return pharmMergedL || groupedMerge(pharmItems, merge, true, manualMerges); }
+    function consMergedRows() { return consMergedL || groupedMerge(consItems, merge, false, manualMerges); }
     var otherDepts = groupOrder.filter(function (dept) { return !input.isPh({ dept: dept }) && !input.isCn({ dept: dept }); });
     var drguIdx = body.findIndex(function (r) { return r[0] === 'DRGU100'; });
     var inlinePharm = breakupPos === 'inline' && drguIdx >= 0 && pharmItems.length > 0;
 
     if (inlinePharm) {
       y = mainTable(body.slice(0, drguIdx + 1), y, true);
-      if (railwayAnnex) y = annexTable('PHARMACY BREAKUP', combinedAnnexList(), y + 3, true, true, combinedAnnexMerged()) + 3;
+      if (railwayAnnex) y = pharmAnnexTable(pharmHeadingFor(pharmItems.concat(consItems), 'PHARMACY BREAKUP'), combinedAnnexMerged(), y + 3) + 3;
       if (railwayAnnex) y = pharmFinancialSummary(y + 3, railwayCombined) + 3;
-      else y = annexTable('PHARMACY BREAKUP', pharmItems, y + 3, true, true) + 3;
+      else y = pharmAnnexTable(pharmHeadingFor(pharmItems, 'PHARMACY BREAKUP'), pharmMergedRows(), y + 3) + 3;
       if (body.length > drguIdx + 1) y = mainTable(body.slice(drguIdx + 1), y + 2, false);
     } else {
       y = mainTable(body, y, true);
@@ -503,11 +570,11 @@
     if (hasRestAnnex) {
       if (breakupPos === 'page' && !inlinePharm) { doc.addPage(); y = TOP; }
       if (railwayAnnex) {
-        if (!inlinePharm) y = annexTable('PHARMACY BREAKUP', combinedAnnexList(), y + 3, true, true, combinedAnnexMerged()) + 4;
+        if (!inlinePharm) y = pharmAnnexTable(pharmHeadingFor(pharmItems.concat(consItems), 'PHARMACY BREAKUP'), combinedAnnexMerged(), y + 3) + 4;
         if (!inlinePharm && railwayAnnex) y = pharmFinancialSummary(y + 4, railwayCombined) + 4;
       } else {
-        if (!inlinePharm && pharmItems.length) y = annexTable('PHARMACY BREAKUP', pharmItems, y + 3, true, true) + 4;
-        if (consItems.length) y = annexTable('CONSUMABLES BREAKUP', consItems, y + 6, true, false) + 4;
+        if (!inlinePharm && pharmItems.length) y = pharmAnnexTable(pharmHeadingFor(pharmItems, 'PHARMACY BREAKUP'), pharmMergedRows(), y + 3) + 4;
+        if (consItems.length) y = pharmAnnexTable(pharmHeadingFor(consItems, 'CONSUMABLES BREAKUP'), consMergedRows(), y + 6) + 4;
       }
       otherDepts.forEach(function (dept) {
         y = annexTable(String(dept).toUpperCase(), annexGroups[dept], y + 6, true, false) + 4;

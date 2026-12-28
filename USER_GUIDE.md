@@ -193,6 +193,31 @@ are different full names and are never merged (similar names are only
 flagged for manual checking). Merging never changes any total, and no
 internal review labels ever appear in the generated PDF.
 
+### Pharmacy source data and hospital-format breakup (2.0.0)
+
+When a hospital bill PDF is uploaded, every pharmacy/consumable entry
+keeps **all of its original identifiers**: serial number, numeric Item
+Code, HSN, PMIS identifier, discount %, quantity, unit rate and amount
+(with the source page). Identifiers that are not printed on the hospital
+bill stay blank — they are never invented. They are preserved through
+normalization, merging, saving, reopening and PDF generation. On a
+merged row every source item code, HSN, PMIS reference and serial number
+is retained (shown in full in the breakdown; the on-screen breakdown can
+be expanded to inspect each source record).
+
+The same single merged presentation is used on screen, in the saved bill
+and in the generated PDF — the PDF never prints the unmerged source rows
+when merge is on. Entries with the same name and rate but **different
+HSN codes** are not auto-merged.
+
+In the generated PDF the pharmacy section now follows the original
+hospital layout: the department heading (for example
+**IP Pharmacy (999311)**) with columns **SL. No. | Item Code |
+Particulars / Item Name | Qty | Rate | Discount (%) | Amount**. Under
+each item name, the HSN/PMIS line is printed in smaller text (for
+example `HSN: 90183100 | PMIS: PMIS404986568`). Headers repeat on every
+page and the section subtotal is the exact sum of the merged rows.
+
 ## Owner security, custom codes and code review
 
 The application owner is fixed as **Vishal Chauhan Admin** and cannot be
