@@ -142,3 +142,13 @@ stated in the mandate text (OP100R ₹15,300.00; IMOP09U100 ₹10,390.00;
 qty 1 @ 100% each) rather than the uploaded screenshot/PDF. The
 earlier pharmacy `45953.pdf` comparison likewise remains pending
 (files absent).
+
+## Release v2.3.0
+
+- Release: https://github.com/v8byvishal/govnew/releases/tag/v2.3.0
+- `GovClaim.Studio.exe` — 11,552,035 bytes — SHA-256 `b0835e7892e1b8ceaee017a031cb2a43a3a75020d596c0907f7a2bef7f711eb3`
+- `GovClaim-Studio-2.3.0-windows.zip` — 11,817,354 bytes — SHA-256 `999568b47f28d1952b858248625925fd1d338cf1e1f4b5367be8dd6bd9a49d9c`
+- `SHA256SUMS.txt` — 356 bytes — SHA-256 `42d85a5028a9b2e1caeb1f6ff83b69aacbf2e214e44c50da15f04c770cf113fb`
+- Code commit `4b69831`; branch CI `52508046769` success; tag CI `52508466452` success
+  (packaged EXE verified: v2.3.0 UI with Reset Current Bill, ward
+  detection/repricing and portal-rate status; lifecycle smoke checks).
