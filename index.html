@@ -201,17 +201,107 @@ function sortCghsPortalRows(list){return list.map((r,i)=>[r,i]).sort((a,b)=>{con
    current final amount after a Qty correction; every correction is
    logged in r.editHistory so Undo restores the imported values. */
 function portalEditApply(r,ch){r.editHistory=r.editHistory||[];const h={codeFrom:r.code,qtyFrom:r.qty,totalFrom:portalTotalOf(r.portal),descFrom:r.descOverride||null};let changed=false;
-if(ch.code!==undefined&&ch.code!==r.code){h.codeTo=ch.code;r.code=ch.code;changed=true;if(R[ch.code]||CR[ch.code]){if(!manualDesc(r))delete r.descOverride;delete r.customSnapshot;attachCustomSnapshot(r)}else{r.descOverride='';delete r.customSnapshot}}
-if(ch.qty!==undefined&&ch.qty!==+r.qty){const pc=+r.portal.procedure_cost||0,adj=portalAdjOf(r.portal);const cents=adj==null?Math.round(pc*100*ch.qty):Math.round(pc*100*ch.qty*adj/100);h.qtyTo=ch.qty;h.totalTo=cents/100;r.qty=ch.qty;r.portal.final_total_amount=cents/100;changed=true}
+if(ch.code!==undefined&&ch.code!==r.code){h.codeTo=ch.code;r.code=ch.code;changed=true;delete r.wardCalc;if(R[ch.code]||CR[ch.code]){if(!manualDesc(r))delete r.descOverride;delete r.customSnapshot;attachCustomSnapshot(r)}else{r.descOverride='';delete r.customSnapshot}}
+if(ch.qty!==undefined&&ch.qty!==+r.qty){const adj=portalAdjOf(r.portal);const pc=(r.wardCalc&&r.wardCalc.rate!=null)?+r.wardCalc.rate:(+r.portal.procedure_cost||0);const cents=adj==null?Math.round(pc*100*ch.qty):Math.round(pc*100*ch.qty*adj/100);h.qtyTo=ch.qty;h.totalTo=cents/100;r.qty=ch.qty;r.portal.final_total_amount=cents/100;if(r.wardCalc){r.wardCalc.packageCost=Math.round(pc*100*ch.qty)/100;r.wardCalc.finalAmount=cents/100}changed=true}
 if(ch.desc!==undefined&&ch.desc!==(r.descOverride||'')){h.descTo=ch.desc||null;r.descOverride=ch.desc;changed=true}
 if(changed){r.editHistory.push(h);r.editedPortal=true}return changed}
+/* 2.3.0 CGHS ward detection + portal ward repricing (CGHS only).
+ * Original portal values are never overwritten: every imported row
+ * keeps portal.* (and a portalOrig snapshot). A manual ward change
+ * materialises r.wardCalc from the ORIGINAL quantity/adjustment and
+ * the selected
+ * ward's workbook rate — adjustment applied exactly once, always
+ * recomputed from the originals, never from a previous recalculation.
+ * Codes with no numeric workbook rate for the selected ward keep
+ * their portal rate and are marked
+ * "Portal Rate — Catalogue Match Unavailable". */
+const PORTAL_WARD_NAMES=['General Ward','Semi-Private Ward','Private Ward'];
+/* Documented rounding tolerance for ward matching: ₹1.00 (workbook
+ * rates are sometimes shown rounded to the nearest rupee, e.g.
+ * 23512.50 -> 23513). Distinct ward rates in the workbooks differ by
+ * at least ₹45, so this tolerance cannot conflate two wards. */
+const PORTAL_WARD_TOL=1;
+function portalWardRates(code){
+  const c=String(code||'').trim().toUpperCase();let rates=null,source=null;
+  if(typeof R!=='undefined'&&R&&R[c]){rates=[R[c][1],R[c][2],R[c][3]];source='official'}
+  else if(typeof CR!=='undefined'&&CR&&CR[c]){const x=CR[c];rates=x.rates||[x.general_rate,x.semi_rate,x.private_rate];source='custom'}
+  if(!rates)return null;
+  const out=rates.slice(0,3).map(v=>{const n=v==null?null:+v;return(n==null||isNaN(n)||n<=0)?null:Math.round(n*100)/100});
+  return out.every(v=>v==null)?null:{rates:out,source};
+}
+function portalRowCode(r){return String((r&&(r.code||(r.portal&&r.portal.package_code)))||'').trim().toUpperCase()}
+function portalRowRate(r){if(!r)return null;if(r.procCost!=null)return +r.procCost;const pp=r.portal||{};const v=pp.procedure_cost!=null?pp.procedure_cost:pp.procedureCost;return v==null?null:+v}
+function detectCghsWard(rows){
+  const votes=[0,0,0],evidence=[],ambiguous=[],unmatched=[];
+  for(const r of rows||[]){
+    const code=portalRowCode(r),rate=portalRowRate(r);
+    if(!code||rate==null||isNaN(rate))continue;
+    const wr=portalWardRates(code);
+    if(!wr){unmatched.push({code,portalRate:rate,reason:'No numeric workbook rate for this code'});continue}
+    const matches=[];
+    wr.rates.forEach((v,i)=>{if(v!=null&&Math.abs(v-rate)<=PORTAL_WARD_TOL+1e-9)matches.push(i)});
+    if(matches.length===1){votes[matches[0]]++;evidence.push({code,ward:matches[0],portalRate:rate,workbookRate:wr.rates[matches[0]],source:wr.source})}
+    else if(matches.length>1)ambiguous.push({code,portalRate:rate,wards:matches,workbookRates:wr.rates});
+    else unmatched.push({code,portalRate:rate,workbookRates:wr.rates,reason:'Portal rate matches no ward workbook rate'});
+  }
+  const voted=[0,1,2].filter(i=>votes[i]>0);
+  let status='insufficient',ward=null;
+  if(voted.length===1){status='detected';ward=voted[0]}
+  else if(voted.length>1)status='mixed';
+  return {status,ward,votes,evidence,ambiguous,unmatched,wardName:ward!=null?PORTAL_WARD_NAMES[ward]:null};
+}
+function portalOriginals(r){
+  const pp=(r&&r.portal)||{},snap=(r&&r.portalOrig)||null;
+  const firstHist=r&&r.editHistory&&r.editHistory.length?r.editHistory[0]:null;
+  return {
+    code:snap&&snap.code?snap.code:portalRowCode(r),
+    rate:snap&&snap.rate!=null?snap.rate:(pp.procedure_cost!=null?pp.procedure_cost:(r.manualRate!=null&&r.manualRate!==''?+r.manualRate:null)),
+    qty:snap&&snap.qty!=null?snap.qty:(pp.quantity!=null?pp.quantity:r.qty),
+    packageCost:snap&&snap.packageCost!=null?snap.packageCost:(pp.package_cost!=null?pp.package_cost:null),
+    adjPct:snap&&snap.adjPct!=null?snap.adjPct:(portalAdjOf(pp)!=null?portalAdjOf(pp):(r.f!=null?r.f*100:100)),
+    total:snap&&snap.total!=null?snap.total:(firstHist&&firstHist.totalFrom!=null?firstHist.totalFrom:portalTotalOf(pp))
+  };
+}
+function applyPortalWardToRows(rows,wardIdx,mode){
+  let matched=0,unmatched=0,applied=0;
+  for(const r of rows||[]){
+    if(!r||!r.portal)continue;
+    const o=portalOriginals(r),wr=portalWardRates(r.code);
+    const wRate=wr?wr.rates[wardIdx]:null,isMatch=wRate!=null;
+    const rate=isMatch?wRate:o.rate,qty=+o.qty||0,adjPct=o.adjPct==null?100:+o.adjPct;
+    if(rate==null||isNaN(rate))continue;
+    const pkgCents=Math.round((+rate)*100*qty),finCents=Math.round(pkgCents*adjPct/100);
+    r.wardCalc={ward:wardIdx,rate:Math.round((+rate)*100)/100,matched:isMatch,matchedRate:isMatch?wRate:null,source:isMatch?(wr.source||null):null,packageCost:pkgCents/100,finalAmount:finCents/100,status:isMatch?'Matched':'Portal Rate \u2014 Catalogue Match Unavailable',manualOverride:mode==='manual',mode:mode||'manual',origRate:o.rate,origQty:o.qty,origAdjPct:adjPct,origTotal:o.total};
+    if(isMatch)matched++;else unmatched++;
+    applied++;
+  }
+  return {applied,matched,unmatched};
+}
+function wardInfoHtml(d){
+  if(s!='CGHS')return'';
+  const det=d.wardDetection,calcs=(d.rows||[]).filter(r=>r.portal&&r.wardCalc),man=calcs.filter(r=>r.wardCalc.manualOverride);
+  let h='';
+  if(det){
+    if(det.status==='detected'&&det.ward!=null)h+=`<div class="x">Ward detected: <b>${e(PORTAL_WARD_NAMES[det.ward])}</b>${det.evidence&&det.evidence.length?` \u2014 portal Procedure Cost matches the ${e(PORTAL_WARD_NAMES[det.ward])} workbook rate for ${det.evidence.map(x=>e(x.code)).join(', ')}`:''}.</div>`;
+    else if(det.status==='mixed')h+=`<div class="x red"><b>Mixed Ward Evidence \u2014 Review Required</b> \u2014 imported codes point to different wards; please select the ward manually.</div>`;
+    else h+=`<div class="x">Ward not auto-detected from portal rates (insufficient or ambiguous evidence) \u2014 current ward selection retained.</div>`;
+  }
+  if(man.length){const wc=man[0].wardCalc;h+=`<div class="x">Ward manually changed to <b>${e(PORTAL_WARD_NAMES[wc.ward])}</b> \u2014 ${man.length} portal row(s) recalculated from workbook rates \u00d7 original quantity \u00d7 original adjustment (applied once). Original portal values are preserved on every row.${calcs.some(r=>!r.wardCalc.matched)?' Codes without a workbook rate keep their portal rate (Portal Rate \u2014 Catalogue Match Unavailable).':''}</div>`}
+  return h?`<div><b>CGHS portal ward</b>${h}</div>`:'';
+}
 function parsePortalPaste(text,batchId){
   const rows=[],rejected=[];
   const batch=batchId||'';
   let headerMap=null;
-  /* 1-4 letters + 2-6 digits (+ optional U-suffix): CC001, WC001,
-   * LB269, DRGU100, CNSU100, RP001 ... */
-  const CODEOK=t=>/^[A-Za-z]{1,4}\d{2,6}(U\d+)?$/.test(t||'');
+  /* The portal Package Code column is authoritative: a token in code
+   * position is a valid code when it begins with a letter and contains
+   * at least one digit (LB012, RI066, IMCP01, IMAG01U100, DRGU100,
+   * OP100R, IMOP09U100 ...). It is NEVER rejected for a letter suffix,
+   * additional letters, an unusual shape, or absence from the official
+   * catalogue. A pure serial ("1", "1.") has no letter and is never a
+   * code. (2.3.0: the old 1-4 letters + digits + optional U-suffix
+   * regex silently dropped OP100R — that defect is fixed here.) */
+  const CODEOK=t=>{const s=String(t||'').trim().toUpperCase();return /^[A-Z][A-Z0-9_-]{1,19}$/.test(s)&&/[0-9]/.test(s)};
   function headerIndex(cells){
     const m={};
     cells.forEach((c,idx)=>{
@@ -269,6 +359,8 @@ function parsePortalPaste(text,batchId){
     }
     /* Serial number as its own token: "1", "1." or "1)" - never a code */
     if(serial==null&&T.length>1&&/^\d+\.?\)?$/.test(T[0])&&CODEOK(T[1])){serial=parseInt(T[0],10);T=T.slice(1)}
+    /* Serial glued to the code with no separator, e.g. "1OP100R" */
+    if(serial==null&&T.length>1&&/^\d{1,3}[A-Za-z]/.test(T[0])){const mm=T[0].match(/^(\d{1,3})(.+)$/);if(mm&&CODEOK(mm[2])){serial=+mm[1];T[0]=mm[2]}}
     const code=T[0];
     if(!code||!CODEOK(code)){rejected.push({line:lineNo,raw,reason:'Package Code not found'});return}
     let i=1,j=T.length;
@@ -359,7 +451,7 @@ const a=head.match(/Age\s*:\s*(\d+)\s*Yr\s*(\d+)\s*M/i);
 return{sum,lines,items:it,p:{bill:g(/Bill No\s*:\s*(BPL[\w-]+|\S+-\d+)/),name:g(/Name\s*:\s*((?:Mr|Mrs|Ms|Master|Baby|Dr|Smt)\b\.?.*?)(?:\s+IP No|\n)/i),age:a?`${a[1]}Y/ ${a[2]}M`:'',sex:g(/Sex\s*:\s*(Male|Female)/),ip:g(/IP No\s*:\s*(\w*\d+)/),doa:dt('Admission'),dod:dt('Discharge'),date:dt('Discharge').slice(0,10)}}}
 
 const UI={pdfGenerating:'Generating PDF…',pdfSaved:'PDF saved',pdfCancelled:'PDF save cancelled.',pdfFailed:'PDF generation failed. Please check the application logs.',backupCreating:'Creating backup…',backupCreated:'Backup created',restoreCreating:'Restoring…',restoreDone:'Restore complete. Saved bills refreshed.'};
-const APP_VERSION='2.2.0',W=['General','Semi Private','Private'],$=q=>document.querySelector(q),e=v=>String(v??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),money=v=>(+v||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const APP_VERSION='2.3.0',W=['General','Semi Private','Private'],$=q=>document.querySelector(q),e=v=>String(v??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),money=v=>(+v||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const blank=()=>({p:{},rows:[],items:[],pp:[],ex:[],sum:{},lines:[],off:{},del:[],pe:{},hr:{},auto:true,manualMerges:{},docId:'',pharmDisc:10,consDisc:10,portalText:'',portalBatches:[],recon:[]});
 let S={CGHS:blank(),Railway:blank()},s='CGHS',w=0,pan='',merge=false,note='',doc,hist=[],found=[],saved=[],total=0,st={top:44.2,right:11,bottom:69,left:12,paper:'A4',orient:'portrait',font:11,annex:1,hl:0,breakPos:'page'};
 let ragHits=[],ragQuery='',sysInfo=null,backups=[],fontCache=null,CR={},deletedSaved=[],savedTab='CGHS',savedQuery='',savedTotal=0,savedFilters={from:'',to:'',min:'',max:''},finalizing=false,serverOk=false,srvState='starting',srvFails=0,curUpload=null,statsInfo=null,revView='',revScheme='',revBill='',revRows=[],revHistory=[],customCodes=[],customQuery='',customForm={},codeReport=null,codeCheck={},ownerInfo=null,adminToken='',dirty=false;
@@ -444,10 +536,10 @@ function renderProcPrev(){const host=$('#procPrev');if(!host)return;
   host.innerHTML=`<div class="sheet"><p><b>Procedure 100% / 50% / 25% Rule \u2014 Railway review</b> &middot; Eligibility from the supplied procedure workbook (Procedures + Therapy sheets). Existing hospital adjustments are never changed.</p><p>Ward: <select data-procward="1">${W3.map((n,i)=>`<option value="${i}" ${i==procPrev.ward?'selected':''}>${n}</option>`).join('')}</select></p><table><thead><tr><th>Package Code<th>Description<th class="n">Selected Ward Rate<th class="n">Qty<th class="n">Priority Amount<th class="n">Existing %<th class="n">Proposed %<th>Status</thead><tbody>${rows}</tbody></table><p class="x">Priority Amount = selected ward rate &times; quantity of unadjusted rows for the code (repeated codes aggregated for ranking, applied consistently). Highest distinct amount 100%, next 50%, all remaining 25%; equal amounts share a tier. Pharmacy / Consumables / DRGU100 and CC002 / CC003 are never included.</p><p><button id="procApply">Apply Selected Adjustments</button> <button id="procCancel">Cancel</button></p></div>`;
   host.hidden=false}
 function paper(){const d=S[s],p=d.p;rule();total=0;let miss=0;const pm=pharmMoney(d);const portalMode=s=='CGHS'&&d.rows.some(r=>r.portal);
-let h=d.rows.map((r,i)=>{const inf=codeInfo(r.code),sn=snapshotCustom(r),desc=descForRow(r,d),rate=rateFor(r),amt=(s=='CGHS'&&r.portal&&portalTotalOf(r.portal)!=null)?+portalTotalOf(r.portal):Math.round(rate*r.qty*r.f*100)/100;if(!r.holdout)total+=amt;const kind=sn?'custom':inf.kind,hasManual=r.manualRate!=null&&r.manualRate!=='',hasRate=hasManual||rate>0;if(!hasRate&&!r.holdout)miss++;
+let h=d.rows.map((r,i)=>{let inf=codeInfo(r.code),sn=snapshotCustom(r),desc=descForRow(r,d),rate=rateFor(r),amt=(s=='CGHS'&&r.portal&&portalTotalOf(r.portal)!=null)?+portalTotalOf(r.portal):Math.round(rate*r.qty*r.f*100)/100;if(s=='CGHS'&&r.portal&&r.wardCalc&&r.wardCalc.ward===w&&r.wardCalc.finalAmount!=null){rate=+r.wardCalc.rate;amt=+r.wardCalc.finalAmount}if(!r.holdout)total+=amt;const kind=sn?'custom':inf.kind,hasManual=r.manualRate!=null&&r.manualRate!=='',hasRate=hasManual||rate>0;if(!hasRate&&!r.holdout)miss++;
 const badge=kind=='custom'?`<span class="badge custom">Owner Admin Custom Code</span>`:kind=='missing'?`<span class="badge missing">Unverified / Missing Code</span>`:'';
 const statusNote=!hasRate?`<div class="red">${kind=='missing'?'No official/custom rate found for '+W[w]+' — manual rate entry or verification required. No rate invented.':kind=='custom'?'Custom rate unavailable for '+W[w]+' — verification required. No rate invented.':'Official rate unavailable/text for '+W[w]+' — verify in workbook. No rate invented.'}</div><div class="x">Manual rate (user-entered): <input type="number" step="any" min="0" data-i="${i}" data-manual-rate="1" value="${r.manualRate??''}" aria-label="Manual rate"></div>`:hasManual?`<div class="x red">Manual rate used (user-entered, not official)</div>`:'';
-if(s=='CGHS'&&r.portal){const corr=r.editedPortal?`<div class="x">Corrected from portal values <button class="x" data-pundo="${i}">Undo correction</button></div>`:'';return`<tr class="${r.ed?'ed':''}${r.holdout?' holdout':''}"><td><input data-i="${i}" data-k="code" value="${e(r.code)}" aria-label="Package Code"><td><input data-i="${i}" data-k="desc" value="${e(desc)}" placeholder="Description Required" aria-label="Particulars">${desc?'':'<span class="badge missing">Description Required</span>'}${r.holdout?'<div class="x">Held out of claim total — source record retained</div>':''}${corr}<td class="n">${money(rate)}<td class="n"><input class="x" type="number" step="any" min="0" data-i="${i}" data-k="qty" value="${+r.qty.toFixed(2)}" aria-label="Quantity"><td class="n">${fmtAdjPct(portalAdjOf(r.portal))}<td class="n">${money(amt)} <button class="x" data-del="${i}">×</button>`}
+if(s=='CGHS'&&r.portal){const corr=r.editedPortal?`<div class="x">Corrected from portal values <button class="x" data-pundo="${i}">Undo correction</button></div>`:'';const wcNote=(r.wardCalc&&r.wardCalc.ward===w)?`<div class="x">${r.wardCalc.matched?`Ward rate (${PORTAL_WARD_NAMES[r.wardCalc.ward]}): ${money(r.wardCalc.matchedRate)} \u2014 original portal rate ${money(r.wardCalc.origRate==null?0:r.wardCalc.origRate)} preserved`:'Portal Rate \u2014 Catalogue Match Unavailable'}</div>`:'';return`<tr class="${r.ed?'ed':''}${r.holdout?' holdout':''}"><td><input data-i="${i}" data-k="code" value="${e(r.code)}" aria-label="Package Code"><td><input data-i="${i}" data-k="desc" value="${e(desc)}" placeholder="Description Required" aria-label="Particulars">${desc?'':'<span class="badge missing">Description Required</span>'}${r.holdout?'<div class="x">Held out of claim total — source record retained</div>':''}${corr}${wcNote}<td class="n">${money(rate)}<td class="n"><input class="x" type="number" step="any" min="0" data-i="${i}" data-k="qty" value="${+r.qty.toFixed(2)}" aria-label="Quantity"><td class="n">${fmtAdjPct(portalAdjOf(r.portal))}<td class="n">${money(amt)} <button class="x" data-del="${i}">×</button>`}
 return`<tr class="${r.nw?'nw':r.ed?'ed':r.f<1?'low':''}${r.holdout?' holdout':''}"><td>${r.codeless?'<span class="x" title="No CGHS package code assigned">—</span>':`<input data-i="${i}" data-k="code" value="${e(r.code)}">`}<td>${e(desc||'Code not in rate list')}${badge}${r.holdout?'<div class="x">Held out of claim total — hospital source record retained</div>':''}${statusNote}${rank(r)<3?' <span class="x">🔒</span>':''}${r.old?`<div class="x"><small>Previously: ${e(r.old.code)}, qty ${+r.old.qty.toFixed(2)}, ${r.old.f*100}%</small></div>`:''}${d.hr[r.code]?`<div class="x red">Hospital rate ${money(d.hr[r.code])}, please verify</div>`:''}<td class="n">${money(rate)}<td class="n"><span class="pq">${+(r.qty*r.f).toFixed(2)}</span><input class="x" type="number" step="any" data-i="${i}" data-k="qty" value="${+r.qty.toFixed(2)}"><select class="x" data-i="${i}" data-k="f">${[1,.5,.25].map(f=>`<option value="${f}" ${f==r.f?'selected':''}>${f*100}%</option>`).join('')}</select>${portalMode?`<td class="n">${String(+(r.f*100).toFixed(2))+'%'}`:''}<td class="n">${money(amt)} <button class="x" data-del="${i}">×</button>`}).join('');
 for(const[c,l,fn]of[['DRGU100','IP Pharmacy / Drug Bill (breakup attached)',isPh],['CNSU100','IP Consumables (breakup attached)',isCn]]){if(s=='Railway'&&c=='CNSU100')continue;const lbl=s=='Railway'&&c=='DRGU100'&&pm.combinedC?'IP Pharmacy / Drug Bill (Including Consumables \u2014 breakup attached)':l;let a=s=='Railway'&&c=='DRGU100'?pm.netC/100:c=='DRGU100'?pm.pharmC/100:pm.consC/100;if((a||(s=='Railway'&&c=='DRGU100'&&pm.combinedC))&&!d.off[c]){total+=a;h+=`<tr><td>${c}<td>${lbl}${s=='Railway'&&c=='DRGU100'&&pm.combinedC?`<br><small>${discDescFor(pm)}</small>`:''}<td class="n">${money(a)}<td class="n">1${portalMode?'<td class="n">':''}<td class="n">${money(a)} <button class="x" data-off="${c}">×</button>${(st.breakPos||'page')=='inline'&&c=='DRGU100'?pharmInline():''}`}}
 if(s=='Railway'){for(const i of (d.items||[]).filter(x=>!x.code&&!isAn(x)&&x.dept!=='Room Rent')){const a=Math.round((+i.amt||0)*100)/100;total+=a;h+=`<tr><td><td>${e(i.name)}<td class="n">${money(i.rate)}<td class="n">${+(+i.qty||0).toFixed(2)}<td class="n">${money(a)}`}}
@@ -617,7 +709,7 @@ return `<div class="saved-item rgbox"><span class="badge ${h.kind=='catalogue'?'
 <p><button data-ragadd2="${i}">Add to Bill</button> <small>Nothing is added until you press this button. The original suggestion and your edits are preserved on the bill row.</small></p></div>`};
 return `<div><b>Smart Search (offline)</b><p><small>Searches the catalogue, approved mappings, this bill's pages and help documents. Suggestions are guidance only — official rates always come from the workbooks and are never invented. Edit any suggestion, then press <b>Add to Bill</b>.</small></p>${inp('id="rq"','Code, medicine/item name, or question',ragQuery)}<button id="rs">Search</button>${ragHits.map(hitHtml).join('')||'<p><small>No results yet. Run a search.</small></p>'}</div>`}
 const sysPanelHtml=()=>`<div><b>Data folder &amp; Backup</b><p><b>Owner: Vishal Chauhan Admin</b><br><small>Admin password: ${ownerInfo?(ownerInfo.passwordSet?'Set':'Not set — first-run setup required'):'Loading…'}${ownerInfo&&ownerInfo.adminSessionActive?' · Admin session active':''}</small></p>${ownerInfo&&!ownerInfo.passwordSet?`${inp('id="ownerPw1"','New owner password','','password')}${inp('id="ownerPw2"','Confirm owner password','','password')}<p><button id="ownerSetup">Set Owner Password</button></p>`:ownerInfo?`<p><button id="ownerUnlock">Unlock Admin</button> <button id="ownerLock">Lock Admin</button></p>`:''}${sysInfo?`<p><small>Data folder:<br><b>${e(sysInfo.dataDir)}</b><br>Bills: ${sysInfo.distinctBills} (${sysInfo.claimsRows} revisions) | Database: ${(sysInfo.databaseBytes/1024).toFixed(0)} KB<br>Search index: ${(sysInfo.ragIndexBytes/1024).toFixed(0)} KB | Workbooks: ${e((sysInfo.rateCatalogues||[]).join(', '))}</small></p><p><button id="bk">Create backup</button> <button id="rb">Rebuild search index</button></p>${backups.map((b,i)=>`<p><small>${e(b.name)} (${(b.size/1048576).toFixed(2)} MB)</small><br><button data-restore="${i}">Restore</button></p>`).join('')||'<p><small>No backups yet.</small></p>'}<p><small>An automatic backup is created before restore. Patient Payable never appears in generated PDFs.${sysInfo.appDir?`<br>Application folder: <b>${e(sysInfo.appDir)}</b>`: ''}${sysInfo.port?`<br>Local server port: ${sysInfo.port} (127.0.0.1)`: ''}</small></p><p><button data-exit="1">Exit Application</button> <small>Stops the local server, closes the database and releases the application folder. Saved data is preserved.</small></p>`:'<p><small>Loading...</small></p>'}</div>`;
-function toolbarHtml(b,d){return `<div class="toolbar">${['CGHS','Railway'].map(x=>`<button data-s="${x}" class="${x==s?'on':''}" title="Switch scheme">${x}</button>`).join('')}<span class="tsep"></span><label class="up" title="Upload the hospital bill PDF">Hospital bill upload<input type="file" accept=".pdf" hidden></label><select id="w" title="Ward rate selection">${W.map((x,i)=>`<option value="${i}" ${i==w?'selected':''}>${x} Ward rate</option>`).join('')}</select><span class="tsep"></span>${b('mg','Medicine merge',merge)}${s=='Railway'?b('procRule','Apply Procedure 100% / 50% / 25% Rule'):''}${b('un','↶ Back')}<span class="tsep"></span>${b('sv','Save')}${b('pdf','Save PDF')}</div>`}
+function toolbarHtml(b,d){return `<div class="toolbar">${['CGHS','Railway'].map(x=>`<button data-s="${x}" class="${x==s?'on':''}" title="Switch scheme">${x}</button>`).join('')}<span class="tsep"></span><label class="up" title="Upload the hospital bill PDF">Hospital bill upload<input type="file" accept=".pdf" hidden></label><select id="w" title="Ward rate selection">${W.map((x,i)=>`<option value="${i}" ${i==w?'selected':''}>${x} Ward rate</option>`).join('')}</select><span class="tsep"></span>${b('mg','Medicine merge',merge)}${s=='Railway'?b('procRule','Apply Procedure 100% / 50% / 25% Rule'):''}${b('un','↶ Back')}${b('resetBill','Reset Current Bill')}<span class="tsep"></span>${b('sv','Save')}${b('pdf','Save PDF')}</div>`}
 async function ensureSys(){try{if(!statsInfo)statsInfo=await api('stats');if(!sysInfo)sysInfo=await api('system/info');if(!backups.length)backups=await api('system/backups');if(!ownerInfo)ownerInfo=await api('security/status')}catch{return off()}}
 async function setNav(k){nav=k;pan=PAN_OF[k]||'';try{history.replaceState(null,'','#'+k)}catch{}
 try{if(k=='saved'){await refreshSavedLists();ownerInfo=await api('security/status')}else if(k=='code'){customCodes=await api('custom-codes?q='+encodeURIComponent(customQuery));ownerInfo=await api('security/status')}else if(k=='rates'){await refreshCodeReview()}else if(k=='data'||k=='home'){await ensureSys()}}catch{return off()}
@@ -726,7 +818,7 @@ $('header').innerHTML=`<b>GovClaim Studio</b> <small style="opacity:.75">v${APP_
 $('#rail').innerHTML=NAVS.map(x=>`<button data-nav="${x[0]}" class="${nav==x[0]?'on':''}">${x[1]}</button>`).join('')+`<div class="railfoot"><small>Self-contained offline app.<br>Your data is kept in the<br><b>GovClaim Studio_Data</b><br>folder beside this application.</small></div>`;
 $('#work').className=nav=='new'?'':'full';
 if(nav=='new'){
-$('aside').innerHTML=patientPanelHtml(d)+(s=='Railway'?railwayDiscountSettingsHtml(d):'')+(s=='CGHS'?'<div><b>CGHS portal paste</b><textarea id="pt" rows="5" placeholder="Paste the CGHS portal table here.">'+e(d.portalText||'')+'</textarea><div class="x">Loads rows directly into the main bill with portal values kept exactly. Your pasted text and any hospital-uploaded entries are preserved (same-code hospital records are reconciled below, never deleted or double-counted). Codes not in the workbook are loaded with a blank Particulars for your correction.</div><button id="load">Load into Bill</button> <button id="clearPortal" title="Clear the saved raw portal text and batches. Imported bill rows stay in the bill.">Clear Portal Source</button></div>':'')+reconPanelHtml(d)+codeQtyHtml()+missingPanelHtml()+(Object.keys(d.sum).length?`<div><b>Reconciliation with hospital summary</b>${milaan()}</div>`:'');
+$('aside').innerHTML=patientPanelHtml(d)+(s=='Railway'?railwayDiscountSettingsHtml(d):'')+(s=='CGHS'?'<div><b>CGHS portal paste</b><textarea id="pt" rows="5" placeholder="Paste the CGHS portal table here.">'+e(d.portalText||'')+'</textarea><div class="x">Loads rows directly into the main bill with portal values kept exactly. Your pasted text and any hospital-uploaded entries are preserved (same-code hospital records are reconciled below, never deleted or double-counted). Codes not in the workbook are loaded with a blank Particulars for your correction.</div><button id="load">Load into Bill</button> <button id="clearPortal" title="Clear the saved raw portal text and batches. Imported bill rows stay in the bill.">Clear Portal Source</button></div>':'')+wardInfoHtml(d)+reconPanelHtml(d)+codeQtyHtml()+missingPanelHtml()+(Object.keys(d.sum).length?`<div><b>Reconciliation with hospital summary</b>${milaan()}</div>`:'');
 $('section').innerHTML=toolbarHtml(b,d)+paper()+annex();
 }else if(nav=='pharm'){$('aside').innerHTML='';$('section').innerHTML=`<h2 style="margin:2px 0 10px">Pharmacy &amp; Consumables</h2>`+pharmSectionHtml(d)}
 else if(nav=='saved'){$('aside').innerHTML='';$('section').innerHTML=`<div class="pp"><h2>Saved Bills</h2>${savedPanelHtml()}</div>`}
@@ -842,7 +934,8 @@ if(id=='ownerUnlock'){await ensureAdmin(true);return draw()}
 if(id=='ownerLock'){try{await api('security/lock',{adminToken})}catch{}adminToken='';try{ownerInfo=await api('security/status')}catch{}return draw()}
 if(k.nav){await setNav(k.nav)}else if(k.s){s=k.s;note='';found=[]}else if(k.pan){pan=pan==k.pan?'':k.pan;nav=pan?(PAN_OF_INV[pan]||'new'):'new';try{if(pan=='saved'){await refreshSavedLists();ownerInfo=await api('security/status')}else if(pan=='code'){customCodes=await api('custom-codes?q='+encodeURIComponent(customQuery));ownerInfo=await api('security/status')}else if(pan=='review'){await refreshCodeReview()}else if(pan=='sys'){sysInfo=await api('system/info');backups=await api('system/backups');ownerInfo=await api('security/status')}}catch{return off()}}
 else if(k.open){try{await openClaim(k.open,false)}catch{return off()}}
-else if(k.pundo!==undefined){snap();const r=d.rows[+k.pundo];if(r&&r.portal&&r.editHistory&&r.editHistory.length){const h0=r.editHistory[0];r.code=h0.codeFrom;r.qty=h0.qtyFrom;r.portal.final_total_amount=h0.totalFrom;if(h0.descFrom==null)delete r.descOverride;else r.descOverride=h0.descFrom;delete r.customSnapshot;attachCustomSnapshot(r);r.editHistory=[];delete r.editedPortal;delete r.ed;delete r.old;d.rows=sortCghsPortalRows(d.rows);note='Correction undone \u2014 original portal values restored for '+r.code+'.'}}else if(k.del){snap();d.del.push(...d.rows.splice(k.del,1))}else if(k.back){snap();d.rows.push({...d.del.splice(k.back,1)[0],ed:1})}else if(k.off){snap();d.off[k.off]=1}
+else if(k.pundo!==undefined){snap();const r=d.rows[+k.pundo];if(r&&r.portal&&r.editHistory&&r.editHistory.length){const h0=r.editHistory[0];r.code=h0.codeFrom;r.qty=h0.qtyFrom;r.portal.final_total_amount=h0.totalFrom;if(h0.descFrom==null)delete r.descOverride;else r.descOverride=h0.descFrom;delete r.customSnapshot;attachCustomSnapshot(r);if(r.wardCalc&&r.wardCalc.rate!=null){const adj2=portalAdjOf(r.portal);r.wardCalc.packageCost=Math.round(r.wardCalc.rate*100*(+r.qty||0))/100;r.wardCalc.finalAmount=adj2==null?r.wardCalc.packageCost:Math.round(r.wardCalc.rate*100*(+r.qty||0)*adj2/100)/100}r.editHistory=[];delete r.editedPortal;delete r.ed;delete r.old;d.rows=sortCghsPortalRows(d.rows);note='Correction undone \u2014 original portal values restored for '+r.code+'.'}}else if(k.del){snap();d.del.push(...d.rows.splice(k.del,1))}else if(k.back){snap();d.rows.push({...d.del.splice(k.back,1)[0],ed:1})}else if(k.off){snap();d.off[k.off]=1}
+else if(id=='resetBill'){if(finalizing){note='Please wait for the current Save / Save PDF operation to finish, then Reset Current Bill.';return draw()}const hasData=d&&((d.p&&(d.p.bill||d.p.name||d.p.ip))||(d.rows&&d.rows.length)||(d.items&&d.items.length)||(d.ex&&d.ex.length)||d.portalText||curUpload);const msg="Reset Current Bill?\n\nThis will clear the current patient's bill, uploaded documents and unsaved working entries. Previously saved bills will not be deleted."+((dirty||hasData)?"\n\nThe current bill has unsaved changes \u2014 they will be lost.":"");if(!confirm(msg)){note='Reset cancelled \u2014 current bill unchanged.';return draw()}S[s]=blank();hist=[];found=[];dirty=false;curUpload=null;doc=null;if(s=='Railway')procPrev=null;ocEditOid=null;ocAddOpen=false;const bp=$('#billPreview');if(bp)bp.hidden=true;nav='new';note='New Bill workspace is ready.';return draw()}
 else if(id=='mg')merge=!merge;
 else if(id=='un'){if(!hist.length)return;const[c,j]=hist.pop();s=c;Object.assign(S[s],JSON.parse(j))}
 else if(id=='sv'){if(finalizing)return draw();if(!serverOk){note='Connection lost \u2014 reconnect, then save. Your bill is unchanged.';return draw()}if(!d.p.bill){note='Enter the Bill No. first.';return draw()}finalizing=true;note='Saving bill\u2026';draw();try{const j=await api('claims',{scheme:s,bill:d.p.bill,name:d.p.name,ip:d.p.ip,ward:w,total,uploadHash:curUpload?curUpload.hash:'',data:{...d,printSettings:{...st},mergeOn:merge}});finalizing=false;resetAfterFinalize(s);note='Bill saved successfully. A new bill is ready.'}catch(x){finalizing=false;note='Bill could not be saved \u2014 your bill is unchanged. Please retry.'}return draw()}
@@ -850,10 +943,10 @@ else if(id=='add'){const c=$('#c').value.trim().toUpperCase(),q=+$('#q').value;i
 else if(id=='procRule'){if(s!='Railway'){note='This option is available for Railway bills only.';return draw()}try{if(!procData)procData=await api('proc-codes')}catch{procData={available:false}}if(!procData||!procData.available){note='The supplied procedure workbook is not available in this installation \u2014 the Railway bill is unchanged.';return draw()}procPrev={ward:w,rows:procRuleRows(w)};note='';return draw()}
 else if(id=='procApply'){if(s!='Railway'||!procPrev)return draw();snap();let n=0;for(const x of procPrev.rows){if(x.proposed==null)continue;for(const r of x.candRefs){r.f=x.proposed/100;r.fix=true;n++}}procPrev=null;note=`Procedure adjustment applied to ${n} row(s). Existing adjustments were preserved. Use Back to undo.`;return draw()}
 else if(id=='procCancel'){procPrev=null;return draw()}
-else if(id=='load'){const ta=$('#pt');const rawText=ta?ta.value:'';const batchId='B'+Date.now().toString(36).toUpperCase();const res=parsePortalPaste(rawText,batchId);snap();let unv=0;const newRows=[];for(const r of res.rows){const known=!!(R[r.code]||CR[r.code]);if(!known)unv++;const row={code:r.code,qty:r.qty,f:r.adjPct!=null?r.adjPct/100:1,fix:true,manualRate:r.procCost,portal:{source_serial_number:r.serial==null?null:r.serial,package_code:r.code,package_type:r.pkgType||'',procedure_cost:r.procCost,stratification_cost:r.stratCost,quantity:r.qty,package_cost:r.packageCost,adjustment_factor:r.adjPct,final_total_amount:r.total,source_row_text:r.raw||'',catalogue_match_status:known?'Matched':'Portal Source \u2014 Catalogue Match Unverified',source_batch_identifier:r.batchId||''}};rowUid(row);d.rows.push(row);newRows.push(row)}
+else if(id=='load'){const ta=$('#pt');const rawText=ta?ta.value:'';const batchId='B'+Date.now().toString(36).toUpperCase();const res=parsePortalPaste(rawText,batchId);snap();let unv=0;const newRows=[];for(const r of res.rows){const known=!!(R[r.code]||CR[r.code]);if(!known)unv++;const row={code:r.code,qty:r.qty,f:r.adjPct!=null?r.adjPct/100:1,fix:true,manualRate:r.procCost,portalOrig:{code:r.code,rate:r.procCost,qty:r.qty,packageCost:r.packageCost,adjPct:r.adjPct,total:r.total},portal:{source_serial_number:r.serial==null?null:r.serial,package_code:r.code,package_type:r.pkgType||'',procedure_cost:r.procCost,stratification_cost:r.stratCost,quantity:r.qty,package_cost:r.packageCost,adjustment_factor:r.adjPct,final_total_amount:r.total,source_row_text:r.raw||'',catalogue_match_status:known?'Matched':'Portal Source \u2014 Catalogue Match Unverified',source_batch_identifier:r.batchId||''}};rowUid(row);d.rows.push(row);newRows.push(row)}
 d.portalText=rawText;(d.portalBatches=d.portalBatches||[]).push({id:batchId,at:new Date().toISOString(),text:rawText,rows:res.rows.length});
 reconcilePortalLoad(d,newRows);
-d.rows=sortCghsPortalRows(d.rows);const rej=res.rejected.map(x=>'line '+x.line+': '+x.reason).join('; ');note=res.rows.length?`Loaded ${res.rows.length} portal row(s) directly into the bill.${unv?' '+unv+' code(s) not in the workbook were loaded with their portal values for your review (Particulars left blank).':''}${rej?' '+res.rejected.length+' row(s) could not be loaded ('+rej+').':''} Your pasted text is kept below as source evidence. Please verify the bill, then Save.`:`No portal rows were loaded.${rej?' Could not load: '+rej+'.':''}`;return draw()}
+d.rows=sortCghsPortalRows(d.rows);const rej=res.rejected.map(x=>'line '+x.line+': '+x.reason).join('; ');let detMsg='';if(res.rows.length){const det=detectCghsWard(newRows);d.wardDetection={status:det.status,ward:det.ward,evidence:det.evidence,ambiguous:det.ambiguous,unmatched:det.unmatched,batchId,at:new Date().toISOString()};if(det.status==='detected'){const evCodes=det.evidence.map(x=>x.code).join(', ');if(det.ward!==w){w=det.ward;detMsg=` Ward detected: ${PORTAL_WARD_NAMES[det.ward]} \u2014 portal Procedure Cost matches the ${PORTAL_WARD_NAMES[det.ward]} workbook rate for ${evCodes}; ward selected automatically. Original portal values are preserved.`}else detMsg=` Ward detected: ${PORTAL_WARD_NAMES[det.ward]} \u2014 portal Procedure Cost matches the ${PORTAL_WARD_NAMES[det.ward]} workbook rate for ${evCodes} (already selected).`}else if(det.status==='mixed'){detMsg=` Mixed Ward Evidence \u2014 Review Required: imported codes point to different wards (${det.evidence.map(x=>x.code+' \u2192 '+PORTAL_WARD_NAMES[x.ward]).join('; ')}). Current selection (${PORTAL_WARD_NAMES[w]}) retained \u2014 please select the ward manually.`}else detMsg=` Ward not auto-detected (insufficient or ambiguous portal rate evidence) \u2014 current selection (${PORTAL_WARD_NAMES[w]}) retained; please select the ward manually if needed.`}note=res.rows.length?`Loaded ${res.rows.length} portal row(s) directly into the bill.${unv?' '+unv+' code(s) not in the workbook were loaded with their portal values for your review (Particulars left blank).':''}${rej?' '+res.rejected.length+' row(s) could not be loaded ('+rej+').':''}${detMsg} Your pasted text is kept below as source evidence. Please verify the bill, then Save.`:`No portal rows were loaded.${rej?' Could not load: '+rej+'.':''}`;return draw()}
 else if(k.ocaddtoggle!==undefined){ocAddOpen=!ocAddOpen;ocEditOid=null;return draw()}
 else if(k.ocaddcancel!==undefined){ocAddOpen=false;return draw()}
 else if(k.ocaddsave!==undefined){const nm=((($('#ocadd-name')||{}).value||'')+'').trim(),rt=parseFloat((($('#ocadd-rate')||{}).value||'')+'')||0,qt=parseFloat((($('#ocadd-qty')||{}).value||'')+'')||0,nt=((($('#ocadd-note')||{}).value||'')+'').trim();
@@ -877,7 +970,7 @@ else if(id=='mi'){const name=$('#mn').value.trim(),q=+$('#mq').value,r=+$('#mr')
 draw()};
 document.oninput=ev=>{const t=ev.target;if(t.id=='pt'){S[s].portalText=t.value;return}if(t.dataset&&(t.dataset.ocr!==undefined||t.dataset.ocq!==undefined)){const box=t.closest('[data-ocbox]');if(box){const r=box.querySelector('[data-ocr]'),q=box.querySelector('[data-ocq]'),a=box.querySelector('[data-ocamt]');if(r&&q&&a)a.textContent=money(ocAmt(r.value,q.value))}}};
 document.onchange=async ev=>{const t=ev.target,d=S[s],k=t.dataset;if(t.closest&&t.closest('#billPreviewBody'))return;if(t.type=='file')return upload(t.files[0]);
-if(t.id=='w')w=+t.value;else if(t.id=='sq'){savedQuery=t.value;try{await refreshSavedLists()}catch{return off()}return draw()}
+if(t.id=='w'){w=+t.value;if(s=='CGHS'){const resW=applyPortalWardToRows(d.rows,w,'manual');if(resW.applied){d.wardManual={ward:w,applied:resW.applied,matched:resW.matched,unmatched:resW.unmatched,at:new Date().toISOString()};note=`Ward changed manually to ${PORTAL_WARD_NAMES[w]} \u2014 ${resW.matched} portal row(s) recalculated from ${PORTAL_WARD_NAMES[w]} workbook rates \u00d7 original quantity \u00d7 original adjustment (applied once); ${resW.unmatched} code(s) kept at portal rate (Portal Rate \u2014 Catalogue Match Unavailable). Original portal values preserved.`}}}else if(t.id=='sq'){savedQuery=t.value;try{await refreshSavedLists()}catch{return off()}return draw()}
 else if(['sf-from','sf-to','sf-min','sf-max'].includes(t.id)){savedFilters={'sf-from':'from','sf-to':'to','sf-min':'min','sf-max':'max'}[t.id]?{...savedFilters,[{'sf-from':'from','sf-to':'to','sf-min':'min','sf-max':'max'}[t.id]]:t.value}:savedFilters;try{await refreshSavedLists()}catch{return off()}return draw()}
 else if(t.id=='ccq'){customQuery=t.value;try{customCodes=await api('custom-codes?q='+encodeURIComponent(t.value))}catch{return off()}}
 else if(t.dataset.manualRate!==undefined){snap();const r=d.rows[+t.dataset.i];if(r){if(t.value==='')delete r.manualRate;else r.manualRate=+t.value;if(r&&r.codeless)syncFromRow(d,r)}}

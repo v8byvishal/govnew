@@ -265,6 +265,53 @@ choices) are saved with the bill; reopening restores the exact state,
 and saving a changed reopened bill creates a new revision. This panel
 is **CGHS only** — Railway bills are completely unaffected.
 
+## CGHS portal codes, ward detection and Reset Current Bill (2.3.0)
+
+**Every valid portal package code is kept.** The portal's Package Code
+column is authoritative: a code is never rejected for a letter suffix
+(such as **OP100R**), extra letters (IMOP09U100), or because it is not
+in the official catalogue. If no description is found, the row is
+loaded with its exact code, rate, quantity, adjustment and amount and
+a blank, editable Particulars — nothing is invented, and no two
+different codes are ever merged.
+
+**Automatic ward detection.** When portal data is pasted, each coded
+row's Procedure Cost is compared with the matching code's rates in
+the three official ward workbooks (General / Semi-Private / Private;
+a documented ₹1.00 rounding tolerance is allowed). If all reliable
+matches point to one ward, that ward is selected automatically and a
+message explains the evidence codes. If codes point to different
+wards you will see **Mixed Ward Evidence — Review Required**; if the
+rates are equal in every ward or no code matches, the current
+selection is kept and you choose manually. Detection never changes
+any imported portal value.
+
+**Manual ward switching now reprices portal-imported rows.** Changing
+the ward after an import recalculates every portal row found in the
+selected workbook as: *workbook rate × original portal quantity ×
+original adjustment factor* (the adjustment is applied exactly once,
+always from the originals — never from a previously recalculated
+amount). Rate, package cost, final amount, bill total, amount in
+words, the saved bill and the PDF all update together. Original
+portal values (code, rate, quantity, package cost, adjustment,
+final amount) stay preserved on the row alongside the current ward
+values, and the exact ward state is restored when the bill is
+reopened. A code with no workbook rate (for example OP100R) keeps its
+portal rate and is marked **Portal Rate — Catalogue Match
+Unavailable**; it never blocks other rows from being repriced.
+
+**Reset Current Bill** (New Bill toolbar) prepares a fresh workspace
+for a new patient. It always asks for confirmation first — including
+a clear warning when the current bill has unsaved changes — and it
+never runs while a save or PDF export is in progress. It clears the
+current bill's patient details, uploaded-document references,
+extracted and portal rows, pharmacy/consumables working data, other
+items, manual corrections and undo state. **Previously saved bills,
+revisions, the Excel register, backups, custom codes, settings and
+the data folder are never deleted** — a saved bill can only be changed
+or deleted through Saved Bills management. After resetting you will
+see: *New Bill workspace is ready.*
+
 ## Owner security, custom codes and code review
 
 The application owner is fixed as **Vishal Chauhan Admin** and cannot be

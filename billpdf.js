@@ -248,6 +248,13 @@
       else if (cu) { var cr = cu.rates || [cu.general_rate, cu.semi_rate, cu.private_rate]; rate = cr[w] == null ? 0 : +cr[w]; }
       else rate = x ? x[w + 1] : 0;
       var amt = (scheme === 'CGHS' && r.portal && portalTotalOf(r.portal) != null) ? +portalTotalOf(r.portal) : Math.round(rate * r.qty * r.f * 100) / 100;
+      /* 2.3.0: a manual ward change materialises r.wardCalc on screen
+       * (workbook rate x original quantity x original adjustment,
+       * applied once; unmatched codes keep portal values). The PDF
+       * uses exactly those stored values for the bill's ward, so
+       * screen, saved bill and PDF always agree. Rows without
+       * wardCalc keep the legacy portal amounts byte-for-byte. */
+      if (scheme === 'CGHS' && r.portal && r.wardCalc && r.wardCalc.ward === w && r.wardCalc.finalAmount != null) { rate = +r.wardCalc.rate; amt = +r.wardCalc.finalAmount; }
       total += amt;
       var src = null;
       for (var si = 0; si < sourceItems.length; si++) {
