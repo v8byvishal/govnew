@@ -139,3 +139,16 @@ hospital outputs and from the PDF.
   jsdom (35/35) plus rendered PDF pages. The packaged Windows EXE is
   verified by CI content checks (v2.5.0 UI strings, document-first
   workspace, hospital renderer) as in prior releases.
+
+## Release assets (v2.5.0, tag CI 52765899341 success)
+
+Direct download: https://github.com/v8byvishal/govnew/releases/tag/v2.5.0
+
+- `GovClaim Studio.exe` — 11,567,471 bytes, SHA-256 `f73fb4274e5f2ece70f6b0944e0660563dae204f5e6bc96ec4cf55b674b4aab2`
+- `GovClaim-Studio-2.5.0-windows.zip` — 11,834,271 bytes, SHA-256 `51e5944338fd5269fa885ff5227623a85f955fe2b5f7cc1cfc47e0d96b70aacd`
+- `SHA256SUMS.txt` — 356 bytes (in the release assets; verify downloads against it)
+
+Code commit `59128bd` (tag `v2.5.0`); branch CI 52765892351 and tag
+CI 52765899341 both succeeded, including packaged-EXE content
+verification (v2.5.0 UI strings, document-first workspace, hospital
+renderer), EXE self-test and smoke launch.
