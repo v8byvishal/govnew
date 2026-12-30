@@ -199,4 +199,10 @@ release assets.
 ### v2.4.0 release artefacts (verified from GitHub)
 
 - Release: https://github.com/v8byvishal/govnew/releases/tag/v2.4.0
-- _(to be appended after tag CI)_
+- `GovClaim.Studio.exe` — 11,565,715 bytes, SHA-256 `86701a6e124559820651eb0ba23f1af6ca67e7d4cfda12bc14dc2e1379834521`
+- `GovClaim-Studio-2.4.0-windows.zip` — 11,832,091 bytes, SHA-256 `97fa5fc9b79387534e797cfaa9bbf9120dc4494fe666d006950e08a2d2984785`
+- `SHA256SUMS.txt` — 356 bytes, SHA-256 `9b38ada4852a6bc409f512282389e4dfdc774acedf0406e0fb8789450e289a80`
+- Branch CI `52761153959` success; tag CI `52761604651` success (Windows
+  build includes the packaged-UI greps for the Bill Output Format
+  selector, Hospital Original workspace and `createHospitalPdf`).
+  Direct download: https://github.com/v8byvishal/govnew/releases/download/v2.4.0/GovClaim-Studio-2.4.0-windows.zip
