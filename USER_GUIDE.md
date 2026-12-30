@@ -364,64 +364,74 @@ saved notes): copy `.md`, `.txt` or `.csv` files into
 
 ## Backup and restore
 
-## Railway Hospital Original Format (2.4.0)
+## Railway Hospital Original Format (2.5.0)
 
-Railway bills now offer **two output formats** with identical
+Railway bills offer **two output formats** with identical
 calculations. In **New Bill** (Railway only), the toolbar's
 **Bill Output Format** selector chooses:
 
 - **GovClaim Standard Format** — the existing layout, unchanged.
-- **Hospital Original Format** — an editable working copy of the
-  uploaded hospital bill in its original section structure
-  (Consultation, Laboratory/Investigations, Radiology, Procedures,
-  IP Pharmacy, Consumables, Other Items and any hospital-specific
-  sections), rebuilt from the extracted structured data.
+- **Hospital Original Format** — the uploaded hospital bill itself,
+  opened as a single editable document in its original section
+  order (Consultation, Laboratory/Investigations, Radiology,
+  Procedures, IP Pharmacy, Consumables, Other Items and any
+  hospital-specific sections), rebuilt from the extracted structured
+  data. The untouched original PDF is stored separately and never
+  modified; this editable document is a working copy.
 
-Both formats use the same Railway rules — pharmacy + consumables
+Both formats run the same Railway engine — pharmacy + consumables
 combined into a single **DRGU100** (no separate CNSU100), adjustable
 Pharmacy/Consumables discounts applied once from gross amounts,
 CC002 Oxygen (Full Day = 24 hours, Half Day = 12 hours, explicit hours
 as supplied), CC003 Ventilator exactly once, and the optional manual
 100/50/25 procedure rule — so identical bill data always produces the
 identical total in either format. Switching format never changes any
-calculation; the choice is saved with the bill and restored on reopen.
+calculation; the choice is saved with the bill and restored on reopen
+(a saved Hospital-format bill never silently becomes Standard).
 **CGHS is completely unaffected.**
 
-**Editing in Hospital Original Format.** Upload the hospital PDF as
-usual (the untouched original is stored separately and never
-modified), select Hospital Original Format, then use the workspace:
-section navigation, financial summary (original hospital total vs
-revised claim total, DRGU100 net), and per-entry **Select** controls.
-Editing appears only for the selected entry: description, package /
-investigation code(s), quantity, rate, discount %, amount override
-(for entries without a package code), section, Save Changes, Remove /
-Restore Entry, Merge Duplicates / Undo Merge, Restore Original Values
-and View Original Page. Changes recalculate immediately and are
-audit-logged with the original values kept under *Inspect source
-evidence*. **Undo Last Hospital Edit** reverses the previous hospital
-edit; sections can be removed from the output and restored; removed
-entries are retained in the saved bill but excluded from totals.
-Status badges explain each entry: Original Source Entry, Corrected
-Entry, Merged Entry, Removed Entry, Manually Added Entry and
-Needs Review.
+**Editing.** Click any entry in the document and a small editor opens
+right there — Description, Package Code (Item Code for
+pharmacy/consumables), Quantity, Save Correction, Cancel and Undo.
+Corrected values appear at the same position; nothing moves to a
+separate panel. The toolbar above the document offers Undo, Redo,
+Merge Selected, + Add Code / Qty, Save and Save PDF. Removed entries
+and the hospital's *Patient Payable* section never appear in the
+edited bill, its totals or the generated PDF. Every change is
+audit-logged with the original values preserved (expand *Original*
+inside an entry's editor to inspect a source record).
 
-**Investigation merging.** Combined strings such as
-`CGHS-LB068+LB075+LB126-2025` or `... NS039 (CGHS - PACKAGE)` are
-split into verified catalogue codes (HSN/PMIS/serials are never
-mistaken for codes). Entries with the same code, source rate and
-description can be merged at their first occurrence — one displayed
-entry with summed quantity/amount, sources listed, exact total
-preserved. Entries with different rates, discounts or descriptions
-are **kept separate and flagged Needs Review** — never averaged or
-overwritten. Pharmacy merging keeps its existing rule (same identity
-+ same source rate only).
+**Duplicates are never merged automatically.** When duplicate
+entries are found the document asks: *"Duplicate entries detected.
+Would you like to merge them?"* with the affected entries,
+quantities and source amounts listed, and three choices — **Merge
+Selected Entries**, **Keep Separate** and **Cancel**. Confirmed
+merges are placed at the first occurrence with quantities and amounts
+combined exactly; every source record (code, HSN, PMIS) is preserved
+and **Undo Merge** restores the separate entries. Investigations are
+suggested only for the exact same verified code with the same rate,
+discount and description — different codes or conflicting
+rates/discounts/descriptions are flagged and kept separate. Pharmacy
+and consumables entries merge only for the same full item identity
+(name/strength/formulation/brand) at the same source rate — different
+rates stay separate and no fuzzy matching is ever used.
 
-**Output.** Save PDF in Hospital Original Format produces a rebuilt
-document in the hospital's section structure with claim amounts,
-section subtotals, the pharmacy/consumables financial summary and a
-single DRGU100 — marked as an edited working/claim-review copy. The
-original uploaded PDF remains available separately, untouched. No
-signatures, stamps or approvals are ever invented.
+**Adding a code.** *+ Add Code / Qty* opens a small inline form
+(Package Code, Quantity, Section). The selected-ward corrigendum
+rate and official description are used when the code is found; the
+entry is inserted into the chosen section and totals update. An
+unknown code shows a clear warning — no rate is ever invented — and
+Smart Search can be used to review suggestions before adding.
+
+**Output.** Save PDF in Hospital Original Format regenerates a
+hospital-style document from the corrected structured data: original
+sections and entries in order, confirmed merges and added entries,
+removed entries and Patient Payable absent, recalculated section and
+bill totals, a single DRGU100 line where pharmacy/consumables apply,
+amount in words and the authorised-signatory line. It is marked as
+an edited working copy; the original uploaded PDF remains available
+separately, untouched. No signatures, stamps or approvals are ever
+invented.
 
 In **Data & Backup**: the data-folder path, bill/revision counts and
 sizes are shown. **Create backup** creates a dated ZIP in `Backups/`

@@ -653,7 +653,7 @@
   }
 
 
-  /* 2.4.0 Railway Hospital Original Format renderer.
+  /* 2.5.0 Railway Hospital Original Format renderer (document-first editor).
    * Rebuilds the bill from the editable structured source data in the
    * uploaded hospital bill's original section structure (never an
    * overlay on the original PDF). The authoritative TOTAL is computed
@@ -712,6 +712,19 @@
     var kept = allSrc.filter(function (i) { return !i.hospRm && !hidden[i.dept]; });
     var excludedCount = allSrc.length - kept.length;
     function codesOf(i) { var cs = (i.codes && i.codes.length) ? i.codes : (i.code ? [i.code] : []); return cs.map(function (c) { return String(c).toUpperCase(); }); }
+    /* 2.5.0: displayed rate mirrors the hospital document — workbook ward
+       rate for coded/concept entries, source rate for pharmacy/consumables
+       and codeless entries. Presentation only; totals are unaffected. */
+    function dispRate(i) {
+      if (isPhFn(i) || isCnFn(i)) return +i.rate || 0;
+      var wardRate = function (code) { var x = R[code]; return x && x[w + 1] != null ? +x[w + 1] : 0; };
+      var cc = ccConceptFn(i.editedName || i.srcName || i.name);
+      if (cc) { var r1 = wardRate(cc.code); return r1 > 0 ? r1 : (+i.rate || 0); }
+      if (i.dept === 'Room Rent') { var r2 = wardRate(/ICU|HDU|CCU/i.test(i.name) ? 'CC001' : 'WC001'); return r2 > 0 ? r2 : (+i.rate || 0); }
+      var cs = codesOf(i);
+      if (cs.length === 1) { var r3 = wardRate(cs[0]); return r3 > 0 ? r3 : (+i.rate || 0); }
+      return +i.rate || 0;
+    }
     function rowRate(r) {
       var x = R[r.code], sn = r.customSnapshot || null, cu = !sn && CR[r.code] ? CR[r.code] : null;
       if (r.manualRate != null && r.manualRate !== '') return +r.manualRate || 0;
@@ -819,40 +832,34 @@
       hy += 6 * sy;
       var bodyH = list.map(function (i) {
         var cs = codesOf(i);
+        var pcodes = (i.pcodes && i.pcodes.length) ? i.pcodes : (i.pcode ? [i.pcode] : []);
+        var hsns = (i.hsns && i.hsns.length) ? i.hsns : (i.hsn ? [i.hsn] : []);
+        var pmiss = (i.pmisList && i.pmisList.length) ? i.pmisList : (i.pmis ? [i.pmis] : []);
         var ids = [];
-        if (i.pcode) ids.push('Item ' + i.pcode);
-        if (i.hsn) ids.push('HSN ' + i.hsn);
-        if (i.pmis) ids.push(String(i.pmis));
+        if (hsns.length) ids.push('HSN ' + hsns.join(', '));
+        if (pmiss.length) ids.push(pmiss.join(', '));
         var desc = String(i.name || '') + (ids.length ? '\n' + ids.join(' \u00b7 ') : '');
-        if (i.mergedSources && i.mergedSources.length) desc += '\n(merged from ' + i.mergedSources.length + ' source entries)';
-        return [desc, cs.join('+'), qtyFmt(i.qty), money(i.rate), i.discPct == null ? '' : String(+i.discPct) + '%', money(i.amt), money(((claimOf.has(i) ? claimOf.get(i) : cents(i.amt))) / 100)];
+        var codeCell = (isPhFn(i) || isCnFn(i)) ? pcodes.join(', ') : cs.join('+');
+        return [desc, codeCell, qtyFmt(i.qty), money(dispRate(i)), i.discPct == null ? '' : String(+i.discPct) + '%', money(((claimOf.has(i) ? claimOf.get(i) : cents(i.amt))) / 100)];
       });
       var secClaimC = list.reduce(function (n, i) { return n + (claimOf.has(i) ? claimOf.get(i) : cents(i.amt)); }, 0);
-      var secSrcC = list.reduce(function (n, i) { return n + cents(i.amt); }, 0);
-      bodyH.push([{ content: 'Section Subtotal', styles: { halign: 'right', fontStyle: 'bold' } }, '', '', '', '', money(secSrcC / 100), money(secClaimC / 100)]);
+      bodyH.push([{ content: 'Section Total', styles: { halign: 'right', fontStyle: 'bold' } }, '', '', '', '', money(secClaimC / 100)]);
       doc.autoTable(Object.assign({}, tableStyles, {
         margin: tblMargin, startY: hy,
-        head: [['PARTICULARS', 'CODE(S)', 'QTY', 'RATE (\u20B9)', 'DISC %', 'SOURCE AMT (\u20B9)', 'CLAIM AMT (\u20B9)']],
+        head: [['PARTICULARS', 'CODE', 'QTY', 'RATE (\u20B9)', 'DISC %', 'AMOUNT (\u20B9)']],
         body: bodyH,
         columnStyles: {
-          0: { cellWidth: 62 * sx }, 1: { cellWidth: 24 * sx }, 2: { cellWidth: 12 * sx, halign: 'right' },
-          3: { cellWidth: 20 * sx, halign: 'right' }, 4: { cellWidth: 13 * sx, halign: 'right' },
-          5: { cellWidth: 27 * sx, halign: 'right' }, 6: { cellWidth: 29 * sx, halign: 'right', fontStyle: 'bold' }
+          0: { cellWidth: 78 * sx }, 1: { cellWidth: 26 * sx }, 2: { cellWidth: 13 * sx, halign: 'right' },
+          3: { cellWidth: 22 * sx, halign: 'right' }, 4: { cellWidth: 14 * sx, halign: 'right' },
+          5: { cellWidth: 34 * sx, halign: 'right', fontStyle: 'bold' }
         }
       }));
       return doc.lastAutoTable.finalY;
     }
     var deptOrder = [], byDept = {};
+    /* 2.5.0: the hospital document shows confirmed merges only (already
+       applied to the kept entries themselves) — never automatic grouping. */
     var displayItems = kept;
-    if (input.mergedLists && (input.mergedLists.pharm || input.mergedLists.cons)) {
-      displayItems = []; var pharmInserted = false;
-      var mergedPC = (input.mergedLists.pharm || []).concat(input.mergedLists.cons || []);
-      kept.forEach(function (i) {
-        if (isPhFn(i) || isCnFn(i)) { if (!pharmInserted) { mergedPC.forEach(function (m) { displayItems.push(m); }); pharmInserted = true; } }
-        else displayItems.push(i);
-      });
-      if (!pharmInserted) mergedPC.forEach(function (m) { displayItems.push(m); });
-    }
     displayItems.forEach(function (i) { if (!byDept[i.dept]) { byDept[i.dept] = []; deptOrder.push(i.dept); } byDept[i.dept].push(i); });
     deptOrder.forEach(function (dept) {
       var list = byDept[dept];
@@ -863,54 +870,37 @@
       var hy2 = y + 2;
       if (hy2 > BOTLIM - 24 * sy) { doc.addPage(); hy2 = TOP; }
       doc.setFont(fontName, 'bold'); doc.setFontSize(10.5 * sf); doc.setTextColor(0, 0, 0);
-      doc.text('MANUALLY ADDED PACKAGE CODES', L, hy2 + 4.2 * sy);
+      doc.text('ADDED CODES', L, hy2 + 4.2 * sy);
       hy2 += 6 * sy;
       doc.autoTable(Object.assign({}, tableStyles, {
         margin: tblMargin, startY: hy2,
-        head: [['PACKAGE CODE', 'PARTICULARS', 'QTY', 'RATE (\u20B9)', '', '', 'CLAIM AMT (\u20B9)']],
+        head: [['PARTICULARS', 'CODE', 'QTY', 'RATE (\u20B9)', 'DISC %', 'AMOUNT (\u20B9)']],
         body: leftoverRows.map(function (r) {
           var xd = R[r.code];
-          return [String(r.code || ''), String(r.descOverride || (xd ? xd[0] : '') || ''), qtyFmt(r.qty), money(rowRate(r)), '', '', money(rowAmtC(r) / 100)];
+          return [String(r.descOverride || (xd ? xd[0] : '') || ''), String(r.code || ''), qtyFmt(r.qty), money(rowRate(r)), '', money(rowAmtC(r) / 100)];
         }),
         columnStyles: {
-          0: { cellWidth: 24 * sx, fontStyle: 'bold' }, 1: { cellWidth: 62 * sx }, 2: { cellWidth: 12 * sx, halign: 'right' },
-          3: { cellWidth: 20 * sx, halign: 'right' }, 4: { cellWidth: 13 * sx }, 5: { cellWidth: 27 * sx },
-          6: { cellWidth: 29 * sx, halign: 'right', fontStyle: 'bold' }
+          0: { cellWidth: 78 * sx }, 1: { cellWidth: 26 * sx, fontStyle: 'bold' }, 2: { cellWidth: 13 * sx, halign: 'right' },
+          3: { cellWidth: 22 * sx, halign: 'right' }, 4: { cellWidth: 14 * sx, halign: 'right' },
+          5: { cellWidth: 34 * sx, halign: 'right', fontStyle: 'bold' }
         }
       }));
       y = doc.lastAutoTable.finalY + 4;
     }
-    /* financial summary + reconciliation */
-    if (y + 34 * sy > BOTLIM + 20 * sy) { doc.addPage(); y = TOP; }
-    doc.setFont(fontName, 'bold'); doc.setFontSize(11 * sf); doc.setTextColor(0, 0, 0);
-    doc.text('FINANCIAL SUMMARY', L, y + 4.2 * sy);
-    y += 6 * sy;
-    function srow(label, centsVal, bold) {
-      return [{ content: label, styles: { fontStyle: bold ? 'bold' : 'normal', halign: 'left', cellPadding: { top: 1.7, bottom: 1.7, left: 1.6, right: 1.6 } } },
-              { content: money(centsVal / 100), styles: { fontStyle: bold ? 'bold' : 'normal', halign: 'right', cellPadding: { top: 1.7, bottom: 1.7, left: 1.6, right: 1.6 } } }];
-    }
-    var sumBody = [];
-    sumBody.push(srow('Coded / Other Sections Claim Subtotal', codedOtherC));
-    if (leftoverRows.length) sumBody.push(srow('Manually Added Package Codes', leftoverC));
-    if (rc) {
-      sumBody.push(srow('Pharmacy Gross Total', rc.pharmGrossC));
-      sumBody.push(srow('Less: Pharmacy Discount (' + fmtPct(rc.pharmPct) + '%)', -rc.pharmDiscC));
-      sumBody.push(srow('Pharmacy Net Total', rc.pharmGrossC - rc.pharmDiscC));
-      sumBody.push(srow('Consumables Gross Total', rc.consGrossC));
-      sumBody.push(srow('Less: Consumables Discount (' + fmtPct(rc.consPct) + '%)', -rc.consDiscC));
-      sumBody.push(srow('Consumables Net Total', rc.consGrossC - rc.consDiscC));
-      sumBody.push(srow('DRGU100 \u2014 IP Pharmacy / Drug Bill (Including Consumables)', rc.netC, true));
-    }
+    /* 2.5.0 hospital-style closing lines (presentation only — the
+       authoritative total is still computed exactly as the Standard
+       bill computes it, so both formats always agree). */
+    if (y + 20 * sy > BOTLIM + 12 * sy) { doc.addPage(); y = TOP; }
     var allocTotalC = codedOtherC + leftoverC + drguC;
-    if (allocTotalC !== totalC) sumBody.push(srow('Reconciliation to Main-Bill Total', totalC - allocTotalC));
-    if (excludedCount) sumBody.push(srow(excludedCount + ' removed/hidden source entries excluded (retained in saved bill)', 0));
-    doc.autoTable(Object.assign({}, tableStyles, {
-      margin: tblMargin, startY: y,
-      head: [[{ content: 'Particulars', styles: { halign: 'left' } }, { content: 'Amount (\u20B9)', styles: { halign: 'right' } }]],
-      body: sumBody,
-      columnStyles: { 0: { cellWidth: 130 * sx }, 1: { cellWidth: 57 * sx, halign: 'right', fontStyle: 'bold' } }
-    }));
-    y = doc.lastAutoTable.finalY;
+    function sumLine(label, centsVal, bold) {
+      doc.setFont(fontName, bold ? 'bold' : 'normal'); doc.setFontSize((bold ? 9.4 : 9) * sf); doc.setTextColor(0, 0, 0);
+      doc.text(label, L, y + 3.4 * sy);
+      doc.text(money(centsVal / 100), Rr, y + 3.4 * sy, { align: 'right' });
+      y += 5.4 * sy;
+    }
+    if (rc && ((rc.pharmDiscC || 0) + (rc.consDiscC || 0))) sumLine('Less: Pharmacy & Consumables Discount', -((rc.pharmDiscC || 0) + (rc.consDiscC || 0)));
+    if (rc) sumLine('DRGU100 \u2014 IP Pharmacy / Drug Bill (Including Consumables)', rc.netC, true);
+    if (allocTotalC !== totalC) sumLine('Reconciliation to Main-Bill Total', totalC - allocTotalC);
     /* TOTAL box (standard geometry), words, credit/signatory */
     if (y + 30 * sy > BOTLIM + 24 * sy) { doc.addPage(); y = TOP; }
     var divY = y + 3.2 * sy;

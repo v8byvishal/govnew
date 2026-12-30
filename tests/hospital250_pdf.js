@@ -1,18 +1,18 @@
-/* v2.4.0 PDF sample generator (node, offline).
+/* v2.5.0 PDF sample generator (node, offline).
  * Builds the same synthetic hospital bill three ways:
  *   Standard format (existing createPdf, unchanged),
  *   Hospital Original Format (createHospitalPdf),
  *   Hospital Original with one entry removed in the workspace.
  * Totals are asserted equal between Standard and Hospital for the
  * identical data; the removed-entry variant must drop exactly the
- * removed entry's claim amount. Outputs into docs/V240_SAMPLE/.
- * Run: node tests/hospital240_pdf.js
+ * removed entry's claim amount. Outputs into docs/V250_SAMPLE/.
+ * Run: node tests/hospital250_pdf.js
  */
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const ROOT = path.join(__dirname, '..');
-const outDir = path.join(ROOT, 'docs', 'V240_SAMPLE');
+const outDir = path.join(ROOT, 'docs', 'V250_SAMPLE');
 fs.mkdirSync(outDir, { recursive: true });
 
 const sandbox = {
@@ -45,7 +45,7 @@ const fonts = {
 };
 const hospBlock = html.slice(html.indexOf('/*HOSP240_START*/'), html.indexOf('/*HOSP240_END*/'));
 const api = new Function('R', 'CR', 'isPh', 'isCn', 'ccConcept', 'extractPackageCodes', 'isAn', 'pharmMoney', 'fmtPct', 'words', 'money', 'e', 'w', 'doc',
-  hospBlock + '\nreturn {deriveCodedRows, hospSummary, hospEnsureMeta};')(
+  hospBlock + '\nreturn {deriveCodedRows, hospSummary, hospEnsureMeta, hospGroupKey, hospMergeInvestigation};')(
   R, {}, isPh, isCn, ccConcept, undefined, isAn,
   (d) => { // mirror of index pharmMoney (kept items only)
     const items = (d.items || []).concat(d.ex || []).filter(i => !i.hospRm && !((d.hospHidden || {})[i.dept]));
@@ -62,7 +62,7 @@ const api = new Function('R', 'CR', 'isPh', 'isCn', 'ccConcept', 'extractPackage
 const mk = (o) => Object.assign({ serial: '', pcode: '', deptCode: '', hsn: '', pmis: '', discPct: null, pg: 1 }, o);
 function baseBill() {
   const d = {
-    p: { bill: 'B240', name: 'TEST PATIENT', ip: 'BPLIP24001', uhid: 'UHID240', doa: '01/01/2026', dod: '03/01/2026', date: '03/01/2026', age: '40/M' },
+    p: { bill: 'B250', name: 'TEST PATIENT', ip: 'BPLIP25001', uhid: 'UHID250', doa: '01/01/2026', dod: '03/01/2026', date: '03/01/2026', age: '40/M' },
     items: [
       mk({ dept: 'Room Rent', name: 'ICU ROOM RENT', qty: 2, rate: 5000, amt: 10000 }),
       mk({ dept: 'Consultation', name: 'CONSULTATION', code: 'CN002', codes: ['CN002'], qty: 1, rate: 300, amt: 300 }),
@@ -85,16 +85,12 @@ function baseBill() {
   api.hospEnsureMeta(d);
   return d;
 }
-function mergedListsFor(d) {
-  const kept = (d.items || []).concat(d.ex || []).filter(i => !i.hospRm && !((d.hospHidden || {})[i.dept]));
-  return { pharm: kept.filter(isPh), cons: kept.filter(isCn) };
-}
 function gen(d, hospital, file) {
   const input = {
     scheme: 'Railway', ward: 0, merge: false, breakupPos: 'page',
     settings: { paper: 'A4', orient: 'portrait', font: 11, top: 44.2, right: 11, bottom: 69, left: 12 },
     data: d, R, wordsFn: words, isPh, isCn, isAn, isProc, ccConcept, fonts, CR: {},
-    manualMerges: {}, mergedLists: mergedListsFor(d), jsPDF,
+    manualMerges: {}, jsPDF,
   };
   const doc = hospital ? GovClaimPdf.createHospitalPdf(input) : GovClaimPdf.createPdf(input);
   fs.writeFileSync(path.join(outDir, file), Buffer.from(doc.output('arraybuffer')));
@@ -111,10 +107,20 @@ const drv2 = api.deriveCodedRows(dRem, 'Railway', 0);
 dRem.rows = drv2.rows; dRem.hr = drv2.hr;
 gen(dRem, true, 'Railway_Hospital_Removed_Entry_Sample.pdf');
 
+const dMerge = baseBill(); dMerge.outputFormat = 'hospital';
+{
+  const keys = {};
+  dMerge.items.forEach(i => { const k = api.hospGroupKey(i); if (k) (keys[k] = keys[k] || []).push(i); });
+  const pair = Object.values(keys).find(g => g.length > 1);
+  api.hospMergeInvestigation(dMerge, pair);
+  const drvM = api.deriveCodedRows(dMerge, 'Railway', 0);
+  dMerge.rows = drvM.rows; dMerge.hr = drvM.hr;
+}
+gen(dMerge, true, 'Railway_Hospital_Merged_Entries_Sample.pdf');
 const hsFull = api.hospSummary(baseBill(), 0);
 const remBill = baseBill(); remBill.items.find(i => i.name.startsWith('MISC')).hospRm = 1;
 remBill.rows = api.deriveCodedRows(remBill, 'Railway', 0).rows;
 const hsRem = api.hospSummary(remBill, 0);
 console.log('full totalC:', hsFull.totalC, 'removed-entry totalC:', hsRem.totalC, 'diffC:', hsFull.totalC - hsRem.totalC);
 if (hsFull.totalC - hsRem.totalC !== 50000) { console.log('FAIL removed-entry delta must be exactly 500.00'); process.exit(1); }
-console.log('Hospital240 PDF samples written to docs/V240_SAMPLE/');
+console.log('Hospital250 PDF samples written to docs/V250_SAMPLE/');
