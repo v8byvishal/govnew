@@ -469,7 +469,7 @@ const a=head.match(/Age\s*:\s*(\d+)\s*Yr\s*(\d+)\s*M/i);
 return{sum,lines,items:it,p:{bill:g(/Bill No\s*:\s*(BPL[\w-]+|\S+-\d+)/),name:g(/Name\s*:\s*((?:Mr|Mrs|Ms|Master|Baby|Dr|Smt)\b\.?.*?)(?:\s+IP No|\n)/i),age:a?`${a[1]}Y/ ${a[2]}M`:'',sex:g(/Sex\s*:\s*(Male|Female)/),ip:g(/IP No\s*:\s*(\w*\d+)/),doa:dt('Admission'),dod:dt('Discharge'),date:dt('Discharge').slice(0,10)}}}
 
 const UI={pdfGenerating:'Generating PDF…',pdfSaved:'PDF saved',pdfCancelled:'PDF save cancelled.',pdfFailed:'PDF generation failed. Please check the application logs.',backupCreating:'Creating backup…',backupCreated:'Backup created',restoreCreating:'Restoring…',restoreDone:'Restore complete. Saved bills refreshed.'};
-const APP_VERSION='2.5.0',W=['General','Semi Private','Private'],$=q=>document.querySelector(q),e=v=>String(v??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),money=v=>(+v||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const APP_VERSION='2.6.0',W=['General','Semi Private','Private'],$=q=>document.querySelector(q),e=v=>String(v??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),money=v=>(+v||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const blank=()=>({p:{},rows:[],items:[],pp:[],ex:[],sum:{},lines:[],off:{},del:[],pe:{},hr:{},auto:true,manualMerges:{},docId:'',outputFormat:'standard',hospHidden:{},pharmDisc:10,consDisc:10,portalText:'',portalBatches:[],recon:[]});
 let S={CGHS:blank(),Railway:blank()},s='CGHS',w=0,pan='',merge=false,note='',doc,hist=[],found=[],saved=[],total=0,st={top:44.2,right:11,bottom:69,left:12,paper:'A4',orient:'portrait',font:11,annex:1,hl:0,breakPos:'page'};
 let ragHits=[],ragQuery='',sysInfo=null,backups=[],fontCache=null,CR={},deletedSaved=[],savedTab='CGHS',savedQuery='',savedTotal=0,savedFilters={from:'',to:'',min:'',max:''},finalizing=false,serverOk=false,srvState='starting',srvFails=0,curUpload=null,statsInfo=null,revView='',revScheme='',revBill='',revRows=[],revHistory=[],customCodes=[],customQuery='',customForm={},codeReport=null,codeCheck={},ownerInfo=null,adminToken='',dirty=false;
@@ -872,8 +872,13 @@ function hospGroupKey(i){
   return [i.dept,cs[0],Math.round((+i.rate||0)*100),i.discPct==null?'':(+i.discPct),hospNorm(i.srcName||i.name)].join('|');
 }
 function hospPharmGroupKey(i){
+  /* 2.6.0 full-identity key: section category + complete normalized
+   * description (strength/formulation/brand are part of the name) +
+   * unit rate + HSN + adjustment %. Item code and PMIS are compared
+   * separately in hospPharmReview (different PMIS may merge; different
+   * item codes may not). */
   if(!isPh(i)&&!isCn(i))return null;
-  return (isPh(i)?'P':'C')+'|'+hospNorm(i.name)+'|'+Math.round((+i.rate||0)*100)+'|'+String(i.hsn||'').trim();
+  return (isPh(i)?'P':'C')+'|'+hospNorm(i.name)+'|'+Math.round((+i.rate||0)*100)+'|'+String(i.hsn||'').trim().toUpperCase()+'|'+(i.discPct==null?'':(+i.discPct));
 }
 function hospKeptItems(d){const hidden=d.hospHidden||{};return (d.items||[]).concat((d.ex||[]).filter(i=>i.hospAdded)).filter(i=>!i.hospRm&&!hidden[i.dept])}
 function hospKeptBill(d){const kept=i=>!i.hospRm&&!((d.hospHidden||{})[i.dept]);return {...d,items:(d.items||[]).filter(kept),ex:(d.ex||[]).filter(kept)}}
@@ -894,15 +899,53 @@ function hospDupInfo(d){
   }
   return {groups,conflicts,conflictGroups};
 }
-function hospPharmDupGroups(d){
-  const groups=new Map();
+function hospPharmReview(d){
+  /* 2.6.0 intelligent duplicate review (pharmacy/consumables):
+   * within the same billing category, entries sharing the complete
+   * normalized description, unit rate, HSN and adjustment % are
+   * merge-CANDIDATES (different PMIS identifiers may be preserved
+   * together). Differing item codes make a subgroup ineligible.
+   * Same-name entries that cannot merge (different rates, HSNs,
+   * item codes or discounts) are returned as conflicts with stated
+   * reasons — they are always kept separate, never averaged. */
+  const base=new Map();
   for(const i of hospKeptItems(d)){
-    if(i.mergedInto)continue;
-    const k=hospPharmGroupKey(i);if(!k)continue;
-    if(!groups.has(k))groups.set(k,[]);groups.get(k).push(i);
+    if(i.mergedInto||(!isPh(i)&&!isCn(i)))continue;
+    const bk=(isPh(i)?'P':'C')+'|'+hospNorm(i.name);
+    if(!base.has(bk))base.set(bk,[]);
+    base.get(bk).push(i);
   }
-  return [...groups.entries()].filter(([,g])=>g.length>1).map(([key,items])=>({key,items,cat:isPh(items[0])?'pharm':'cons'}));
+  const eligible=[],conflicts=[];
+  for(const [bk,arr] of base.entries()){
+    if(arr.length<2)continue;
+    const cat=isPh(arr[0])?'pharm':'cons';
+    const sub=new Map();
+    arr.forEach(i=>{const k=hospPharmGroupKey(i);if(!sub.has(k))sub.set(k,[]);sub.get(k).push(i)});
+    const covered=new Set();
+    for(const [k,g] of sub.entries()){
+      if(g.length<2)continue;
+      const pcs=[...new Set(g.map(i=>String(i.pcode||'').trim()).filter(Boolean))];
+      if(pcs.length>1)conflicts.push({key:'PHCONF|'+bk+'|PC',items:g,cat,name:arr[0].name,reasons:['different item codes ('+pcs.join(', ')+') — kept separate']});
+      else eligible.push({key:k,items:g,cat});
+      g.forEach(i=>covered.add(i._uid));
+    }
+    const rest=arr.filter(i=>!covered.has(i._uid));
+    if(rest.length>1){
+      const reasons=[];
+      const rates=[...new Set(rest.map(i=>Math.round((+i.rate||0)*100)))];
+      if(rates.length>1)reasons.push('different source rates ('+rates.map(c=>money(c/100)).join(' / ')+') — kept separate, never averaged');
+      const hsns=[...new Set(rest.map(i=>String(i.hsn||'').trim().toUpperCase()).filter(Boolean))];
+      if(hsns.length>1)reasons.push('different HSN identities ('+hsns.join(', ')+') — kept separate');
+      const pcs=[...new Set(rest.map(i=>String(i.pcode||'').trim()).filter(Boolean))];
+      if(pcs.length>1)reasons.push('different item codes ('+pcs.join(', ')+') — kept separate');
+      const discs=[...new Set(rest.map(i=>i.discPct==null?'':String(+i.discPct)))];
+      if(discs.length>1)reasons.push('different discounts — kept separate');
+      if(reasons.length)conflicts.push({key:'PHCONF|'+bk,items:rest,cat,name:arr[0].name,reasons});
+    }
+  }
+  return {eligible,conflicts};
 }
+function hospPharmDupGroups(d){return hospPharmReview(d).eligible}
 function hospSnapSrc(x){return {serial:x.serial||'',pcode:x.pcode||'',name:x.name,srcName:x.srcName||x.name,qty:+x.qty||0,rate:+x.rate||0,amt:+x.amt||0,hsn:x.hsn||'',pmis:x.pmis||'',discPct:x.discPct==null?null:+x.discPct,pg:x.pg||null,uid:x._uid}}
 function hospMergeInvestigation(d,grp){
   if(!grp||grp.length<2)return null;
@@ -1066,14 +1109,16 @@ function hospPromptGroups(d){
     if(keep[key]||hospMergeDismissed[key])continue;
     inv.push({key,items:grp,kind:'INV:'+key});
   }
-  const pharm=hospPharmDupGroups(d).filter(g=>!keep['PHARM|'+g.key]&&!hospMergeDismissed['PHARM|'+g.key])
+  const phR=hospPharmReview(d);
+  const pharm=phR.eligible.filter(g=>!keep['PHARM|'+g.key]&&!hospMergeDismissed['PHARM|'+g.key])
     .map(g=>({key:g.key,items:g.items,kind:'PH:'+g.key,cat:g.cat}));
+  const pharmConflicts=phR.conflicts.filter(g=>!keep[g.key]&&!hospMergeDismissed[g.key]);
   const conflicts=[];
   for(const [ck,grp] of dup.conflictGroups.entries()){
     if(keep[ck]||hospMergeDismissed[ck])continue;
     conflicts.push({key:ck,items:grp,code:hospCodesOf(grp[0])[0]});
   }
-  return {inv,pharm,conflicts,dup};
+  return {inv,pharm,pharmConflicts,conflicts,dup};
 }
 function hospitalWorkspaceHtml(d,hs,ro){
   hospEnsureMeta(d);
@@ -1081,11 +1126,20 @@ function hospitalWorkspaceHtml(d,hs,ro){
   const items=(d.items||[]).concat((d.ex||[]).filter(i=>i.hospAdded));
   const order=[];const byDeptAll={};
   for(const i of items){if(!byDeptAll[i.dept]){byDeptAll[i.dept]=[];order.push(i.dept)}byDeptAll[i.dept].push(i)}
+  /* 2.6.0 section-identifier display rule: captured deptCode values are
+   * preserved on the items untouched, but a code captured for several
+   * DIFFERENT sections cannot be a section identifier (Apollo bills
+   * print the same constant, e.g. (999311), after every department).
+   * Such a shared code is displayed only on Pharmacy sections — never
+   * attached to every section, never invented. Unique per-section codes
+   * are shown exactly as captured. */
+  const hospCodeSecs={};for(const i of items){if(i.deptCode){(hospCodeSecs[i.deptCode]??={})[i.dept]=1}}
+  const hospSharedCodes=new Set(Object.entries(hospCodeSecs).filter(([,m])=>Object.keys(m).length>1).map(([c])=>c));
   const hidden=d.hospHidden||{};
   const pm=hs.pm;
   const p=d.p||{};
-  const prompts=ro?{inv:[],pharm:[],conflicts:[]}:hospPromptGroups(d);
-  const hasPrompt=!hospPromptHidden&&(prompts.inv.length||prompts.pharm.length||prompts.conflicts.length);
+  const prompts=ro?{inv:[],pharm:[],pharmConflicts:[],conflicts:[]}:hospPromptGroups(d);
+  const hasPrompt=!hospPromptHidden&&(prompts.inv.length||prompts.pharm.length||prompts.conflicts.length||(prompts.pharmConflicts||[]).length);
   let h='<div class="hospwrap">';
   if(!ro){
     h+=`<div class="hospbar"><button id="hospUndo" ${hospHist.length?'':'disabled'}>Undo</button><button id="hospRedo" ${hospRedo.length?'':'disabled'}>Redo</button><button data-hmergeselect="1">Merge Selected</button><button data-haddtogglecode="1">+ Add Code / Qty</button><span class="hospsp"></span><span class="x">Click an entry to correct it</span><button data-hsavebill="1">Save</button><button data-hsavepdf="1">Save PDF</button></div>`;
@@ -1094,17 +1148,34 @@ function hospitalWorkspaceHtml(d,hs,ro){
       const defDept=(hospAddDraft&&hospAddDraft.dept)||(hospSel&&hospFind(d,hospSel)?hospFind(d,hospSel).dept:deptOpts[0]);
       h+=`<div class="hospaddbar"><label>Package Code <input id="hadd-code2" value="${e(hospAddDraft?hospAddDraft.code:'')}" placeholder="e.g. LB068" aria-label="Package Code"></label><label>Quantity <input id="hadd-qty2" type="number" step="any" min="0" value="${hospAddDraft?hospAddDraft.qty:1}" aria-label="Quantity"></label><label>Section <select id="hadd-dept2" aria-label="Section">${deptOpts.map(x=>`<option ${x===defDept?'selected':''}>${e(x)}</option>`).join('')}</select></label><button data-haddcode="1">Add</button><button data-haddtogglecode="1">Cancel</button><button data-hsmartsearch="1">Smart Search</button>${hospAddWarn?`<span class="red">${e(hospAddWarn)}</span>`:''}</div>`;
     }
+    const hospPromptLine=i=>{
+      const parts=[e(i.name||'')];
+      parts.push('qty '+ +i.qty);
+      parts.push('rate ₹'+money(i.rate));
+      parts.push('source ₹'+money(i.amt));
+      if(i.hsn)parts.push('HSN '+e(i.hsn));
+      if(i.pmis)parts.push(e(i.pmis));
+      if(i.pg)parts.push('p. '+i.pg);
+      return parts.join(' · ');
+    };
+    const hospProposed=g=>{
+      let tq=0,taC=0;g.items.forEach(i=>{tq+=+i.qty||0;taC+=Math.round((+i.amt||0)*100)});
+      return `<div>Proposed combined: quantity ${+tq.toFixed(2)} · amount ₹${money(taC/100)}</div>`;
+    };
     if(hasPrompt){
-      h+=`<div class="hospmerge" id="hospMergePrompt"><div class="hospmergetop"><b>Duplicate entries detected. Would you like to merge them?</b><button data-hmergecancel="1">Cancel</button></div>`;
+      h+=`<div class="hospmerge" id="hospMergePrompt"><div class="hospmergetop"><b>Duplicate entries detected — Review and Merge?</b><button data-hmergecancel="1">Cancel</button></div>`;
       for(const g of prompts.inv){
         const code=hospCodesOf(g.items[0])[0];
-        h+=`<div class="hospmergegrp"><b>${e(code)}</b> — ${g.items.map(i=>`${e(i.name||'')} · qty ${+i.qty} · source ₹${money(i.amt)}`).join('<br>')}<div class="hospmergebtns"><button data-hmergegroup="${e(g.kind)}">Merge Selected Entries</button><button data-hkeepsep="${e(g.key)}">Keep Separate</button></div></div>`;
+        h+=`<div class="hospmergegrp"><b>${e(code)}</b> — ${g.items.map(hospPromptLine).join('<br>')}${hospProposed(g)}<div class="hospmergebtns"><button data-hmergegroup="${e(g.kind)}">Merge Selected</button><button data-hkeepsep="${e(g.key)}">Keep Separate</button></div></div>`;
       }
       for(const g of prompts.pharm){
-        h+=`<div class="hospmergegrp"><b>${e(g.items[0].name||'')}</b> (${g.cat==='cons'?'Consumables':'Pharmacy'}) — ${g.items.map(i=>`qty ${+i.qty} · rate ₹${money(i.rate)} · source ₹${money(i.amt)}${i.pmis?' · '+e(i.pmis):''}`).join('<br>')}<div class="hospmergebtns"><button data-hmergegroup="${e(g.kind)}">Merge Selected Entries</button><button data-hkeepsep="${e('PHARM|'+g.key)}">Keep Separate</button></div></div>`;
+        h+=`<div class="hospmergegrp"><b>${e(g.items[0].name||'')}</b> (${g.cat==='cons'?'Consumables':'Pharmacy'}) — ${g.items.map(hospPromptLine).join('<br>')}${hospProposed(g)}<div class="hospmergebtns"><button data-hmergegroup="${e(g.kind)}">Merge Selected</button><button data-hkeepsep="${e('PHARM|'+g.key)}">Keep Separate</button></div></div>`;
+      }
+      for(const g of (prompts.pharmConflicts||[])){
+        h+=`<div class="hospmergegrp hospconflict"><b>${e(g.name||'')}</b> (${g.cat==='cons'?'Consumables':'Pharmacy'}) — ${e((g.reasons||[]).join('; '))}: entries kept separate.<br>${g.items.map(hospPromptLine).join('<br>')}<div class="hospmergebtns"><button data-hkeepsep="${e(g.key)}">Keep Separate</button></div></div>`;
       }
       for(const c of prompts.conflicts){
-        h+=`<div class="hospmergegrp hospconflict"><b>${e(c.code)}</b> — same code with different rates, discounts or descriptions: entries kept separate.<div class="hospmergebtns"><button data-hkeepsep="${e(c.key)}">Keep Separate</button></div></div>`;
+        h+=`<div class="hospmergegrp hospconflict"><b>${e(c.code)}</b> — same code with different rates, discounts or descriptions: entries kept separate.<br>${c.items.map(hospPromptLine).join('<br>')}<div class="hospmergebtns"><button data-hkeepsep="${e(c.key)}">Keep Separate</button></div></div>`;
       }
       h+='</div>';
     }
@@ -1120,7 +1191,7 @@ function hospitalWorkspaceHtml(d,hs,ro){
     const keptRows=all.filter(i=>!i.hospRm);
     removedCount+=all.filter(i=>i.hospRm).length;
     if(!keptRows.length)continue;
-    const dc=keptRows[0].deptCode||all[0].deptCode||'';
+    const dcRaw=keptRows[0].deptCode||all[0].deptCode||'';const dc=dcRaw&&!(hospSharedCodes.has(dcRaw)&&!/pharmacy/i.test(dept))?dcRaw:'';
     h+=`<div class="hospsec"><h3>${e(String(dept).toUpperCase())}${dc?' ('+e(dc)+')':''}</h3><table class="hospbill"><thead><tr><th>Particulars</th><th>Code</th><th class="n">Qty</th><th class="n">Rate (₹)</th><th class="n">Disc %</th><th class="n">Amount (₹)</th></tr></thead><tbody>`;
     let secC=0;
     for(const i of keptRows){
@@ -1268,7 +1339,7 @@ if(id=='hospRedo'){if(hospRedo.length){const o=JSON.parse(hospRedo.pop());hospHi
 if(k.hview!==undefined){view(+k.hview);return}
 if(k.hsel!==undefined){hospSel=k.hsel||null;hospEditOpen=!!hospSel;hospDraft=null;return draw()}
 if(k.hkeepsep!==undefined){hospPushUndo(d);(d.hospKeepSeparate=d.hospKeepSeparate||{})[k.hkeepsep]=1;note='Entries kept separate.';return hospFinish()}
-if(k.hmergeselect!==undefined){hospPushUndo(d);d.hospKeepSeparate={};hospPromptHidden=false;hospMergeDismissed={};note='Duplicate entries are shown again — choose Merge Selected Entries or Keep Separate for each group.';return hospFinish()}
+if(k.hmergeselect!==undefined){hospPushUndo(d);d.hospKeepSeparate={};hospPromptHidden=false;hospMergeDismissed={};note='Duplicate entries are shown again — choose Merge Selected or Keep Separate for each group.';return hospFinish()}
 if(k.hmergecancel!==undefined){hospPromptHidden=true;return draw()}
 if(k.hmergegroup!==undefined){hospPushUndo(d);const kind=k.hmergegroup;
 if(kind.indexOf('INV:')===0){const grpk=kind.slice(4);const grp=(d.items||[]).filter(i=>hospGroupKey(i)===grpk&&!i.hospRm);hospMergeInvestigation(d,grp)}

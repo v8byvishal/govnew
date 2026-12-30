@@ -860,10 +860,20 @@
     /* 2.5.0: the hospital document shows confirmed merges only (already
        applied to the kept entries themselves) — never automatic grouping. */
     var displayItems = kept;
+    /* 2.6.0: a deptCode captured for several different sections is a
+       bill-level print constant, not a section identifier — display it
+       only on Pharmacy sections (mirrors the workspace rule; captured
+       values on the items remain untouched). */
+    var codeSecs = {};
+    displayItems.forEach(function (i) { if (i.deptCode) { (codeSecs[i.deptCode] = codeSecs[i.deptCode] || {})[i.dept] = 1; } });
+    var sharedCodes = {};
+    Object.keys(codeSecs).forEach(function (c) { if (Object.keys(codeSecs[c]).length > 1) sharedCodes[c] = 1; });
     displayItems.forEach(function (i) { if (!byDept[i.dept]) { byDept[i.dept] = []; deptOrder.push(i.dept); } byDept[i.dept].push(i); });
     deptOrder.forEach(function (dept) {
       var list = byDept[dept];
-      var dc = ''; for (var q2 = 0; q2 < list.length; q2++) { if (list[q2].deptCode) { dc = ' (' + list[q2].deptCode + ')'; break; } }
+      var dc = '', dcCode = '';
+      for (var q2 = 0; q2 < list.length; q2++) { if (list[q2].deptCode) { dcCode = list[q2].deptCode; dc = ' (' + dcCode + ')'; break; } }
+      if (dcCode && sharedCodes[dcCode] && !/pharmacy/i.test(dept)) dc = '';
       y = sectionTable(String(dept).toUpperCase() + dc, list, y + 2, isPhFn(list[0]) || isCnFn(list[0])) + 4;
     });
     if (leftoverRows.length) {

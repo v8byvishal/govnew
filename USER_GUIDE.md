@@ -364,7 +364,7 @@ saved notes): copy `.md`, `.txt` or `.csv` files into
 
 ## Backup and restore
 
-## Railway Hospital Original Format (2.5.0)
+## Railway Hospital Original Format (2.6.0)
 
 Railway bills offer **two output formats** with identical
 calculations. In **New Bill** (Railway only), the toolbar's
@@ -401,20 +401,28 @@ edited bill, its totals or the generated PDF. Every change is
 audit-logged with the original values preserved (expand *Original*
 inside an entry's editor to inspect a source record).
 
-**Duplicates are never merged automatically.** When duplicate
-entries are found the document asks: *"Duplicate entries detected.
-Would you like to merge them?"* with the affected entries,
-quantities and source amounts listed, and three choices — **Merge
-Selected Entries**, **Keep Separate** and **Cancel**. Confirmed
-merges are placed at the first occurrence with quantities and amounts
-combined exactly; every source record (code, HSN, PMIS) is preserved
-and **Undo Merge** restores the separate entries. Investigations are
-suggested only for the exact same verified code with the same rate,
-discount and description — different codes or conflicting
-rates/discounts/descriptions are flagged and kept separate. Pharmacy
-and consumables entries merge only for the same full item identity
-(name/strength/formulation/brand) at the same source rate — different
-rates stay separate and no fuzzy matching is ever used.
+**Duplicates are never merged automatically.** The whole bill is
+reviewed for duplicate candidates — investigations by exact verified
+code, and pharmacy/consumables by complete item identity (full
+normalized description including strength/formulation/brand, unit
+rate, HSN, adjustment % and item code) across all source pages. When
+eligible candidates are found the document asks: *"Duplicate entries
+detected — Review and Merge?"* listing every original entry
+(quantity, rate, source amount, HSN, all PMIS identifiers, source
+page) and the proposed combined quantity and amount, with three
+choices — **Merge Selected**, **Keep Separate** and **Cancel**.
+Confirmed merges are placed at the first original source position
+with quantities and amounts combined exactly; every PMIS identifier,
+HSN and source record is preserved and **Undo Merge** restores the
+separate entries. Different PMIS identifiers may be preserved
+together in an approved merge; differing source rates (for example
+₹27.94 ×5 and ₹27.93 ×10 of the same medicine), different HSNs,
+different item codes or different discounts are **never** merged or
+averaged — they are flagged in the prompt with the reason and kept
+separate. Combined package codes (for example IRON Profile
+LB068+LB075+LB126) remain a single entry at the catalogue sum.
+Section identifiers such as (999311) are shown only where the source
+bill actually supports them.
 
 **Adding a code.** *+ Add Code / Qty* opens a small inline form
 (Package Code, Quantity, Section). The selected-ward corrigendum

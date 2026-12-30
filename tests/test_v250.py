@@ -65,8 +65,8 @@ class Hospital250StaticTests(unittest.TestCase):
     def test_document_first_workspace_replaces_grids(self):
         # new document-first surface
         for needle in ["data-hselrow", "hospdoc", "hospbill",
-                       "Duplicate entries detected. Would you like to merge them?",
-                       "Merge Selected Entries", "Keep Separate",
+                       "Duplicate entries detected — Review and Merge?",
+                       "Merge Selected</button>", "Keep Separate",
                        "+ Add Code / Qty", "Save Correction",
                        "data-hmergegroup", "data-hkeepsep", "data-haddcode",
                        "id=\"hospUndo\"", "id=\"hospRedo\"", "hospKeepSeparate"]:
@@ -96,12 +96,12 @@ class Hospital250StaticTests(unittest.TestCase):
         self.assertNotIn("mergedLists", HOSP_PDF)
 
     def test_version_250_everywhere(self):
-        self.assertIn("const APP_VERSION='2.5.0'", HTML)
-        self.assertIn('VERSION = "2.5.0"', (ROOT / "app.py").read_text(encoding="utf-8"))
-        self.assertIn('default="2.5.0"', (ROOT / "tools/make_release.py").read_text(encoding="utf-8"))
+        self.assertIn("const APP_VERSION='2.6.0'", HTML)
+        self.assertIn('VERSION = "2.6.0"', (ROOT / "app.py").read_text(encoding="utf-8"))
+        self.assertIn('default="2.6.0"', (ROOT / "tools/make_release.py").read_text(encoding="utf-8"))
         wf = (ROOT / ".github/workflows/build-windows.yml").read_text(encoding="utf-8")
-        self.assertIn("GovClaim-Studio-2.5.0-windows.zip", wf)
-        self.assertIn("APP_VERSION='2\\.5\\.0'", wf)
+        self.assertIn("GovClaim-Studio-2.6.0-windows.zip", wf)
+        self.assertIn("APP_VERSION='2\\.6\\.0'", wf)
 
     def test_original_pdf_never_overwritten_surface(self):
         self.assertIn("/api/documents/raw", HTML)
