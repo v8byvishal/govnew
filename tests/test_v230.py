@@ -36,11 +36,11 @@ def portal_block():
 
 class Portal230StaticTests(unittest.TestCase):
     def test_version_230_everywhere(self):
-        self.assertIn('VERSION = "2.3.0"', (ROOT / "app.py").read_text(encoding="utf-8"))
-        self.assertIn("const APP_VERSION='2.3.0'", HTML)
-        self.assertIn('default="2.3.0"', (ROOT / "tools/make_release.py").read_text(encoding="utf-8"))
+        self.assertIn('VERSION = "2.4.0"', (ROOT / "app.py").read_text(encoding="utf-8"))
+        self.assertIn("const APP_VERSION='2.4.0'", HTML)
+        self.assertIn('default="2.4.0"', (ROOT / "tools/make_release.py").read_text(encoding="utf-8"))
         wf = (ROOT / ".github/workflows/build-windows.yml").read_text(encoding="utf-8")
-        self.assertIn("GovClaim-Studio-2.3.0-windows.zip", wf)
+        self.assertIn("GovClaim-Studio-2.4.0-windows.zip", wf)
         self.assertNotIn("GovClaim-Studio-2.2.0-windows.zip", wf)
 
     def test_portal_code_acceptance_broadened(self):
@@ -77,7 +77,7 @@ class Portal230StaticTests(unittest.TestCase):
         # never while a save/PDF export is running
         self.assertIn("if(id=='resetBill'){if(finalizing)", HTML)
         # reset only clears the active working copy in memory; no DB/file deletion
-        self.assertIn("S[s]=blank();hist=[];found=[];dirty=false;curUpload=null;doc=null;", HTML)
+        self.assertIn("S[s]=blank();hist=[];hospHist=[];hospSel=null;hospAddDept=null;found=[];dirty=false;curUpload=null;doc=null;", HTML)  # 2.4.0: reset also clears hospital-workspace state
 
 
 @unittest.skipUnless(NODE, "node not available")
