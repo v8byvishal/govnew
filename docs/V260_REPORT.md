@@ -124,9 +124,13 @@ Sample PDFs (`docs/V260_SAMPLE/`, fixture-based; totals all ₹22,268.20):
 
 ## Release
 
-- Windows EXE: https://github.com/v8byvishal/govnew/releases/tag/v2.6.0 (see below for hashes)
-- EXE SHA-256: *(filled after CI)*
-- ZIP SHA-256: *(filled after CI)*
+Code commit `0382f3d`; this report updated with release hashes in the following docs commit.
+
+- Windows EXE: https://github.com/v8byvishal/govnew/releases/tag/v2.6.0
+- `GovClaim Studio.exe` — 11,568,053 bytes, SHA-256 `31ccc6f932c990d723af2f56c2a2961f5b3248b0caa5f62bb7844490906404e9`
+- `GovClaim-Studio-2.6.0-windows.zip` — 11,834,566 bytes, SHA-256 `cd07845bf30da32665359b28353973a7178f0a18581aeb01c53d6e182beb63e9`
+- `SHA256SUMS.txt` (356 bytes) included in the release assets. Verify any download against it.
+- Branch CI `52773101541` and tag CI `52773106180`: both **success** (packaged-EXE verified, self-test, smoke launch).
 
 Known limitation: verification against the actual six-page Sahu bill awaits
 the source PDF (see note at top). Headless-browser screenshots remain
