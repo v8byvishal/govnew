@@ -364,7 +364,7 @@ saved notes): copy `.md`, `.txt` or `.csv` files into
 
 ## Backup and restore
 
-## Railway Hospital Original Format (2.7.0)
+## Railway Hospital Original Format (2.8.0)
 
 The Hospital Original Format PDF follows the exact hospital HIS
 template: a Bill-of-Supply first page (GSTIN/reference line, patient
@@ -409,15 +409,17 @@ Merge Selected, + Add Code / Qty, Save and Save PDF. Removed entries
 and the hospital's *Patient Payable* section never appear in the
 edited bill, its totals or the generated PDF. Every change is
 audit-logged with the original values preserved (expand *Original*
-inside an entry's editor to inspect a source record).
+inside an entry's editor to inspect a source record). Increasing a
+quantity above the source quantity and adding a new entry ask for a
+reason, which is required — the reason, revision, user and source row
+are stored in the entry's audit trail.
 
 **Duplicates are never merged automatically.** The whole bill is
 reviewed for duplicate candidates — investigations by exact verified
 code, and pharmacy/consumables by complete item identity (full
 normalized description including strength/formulation/brand, unit
 rate, HSN, adjustment % and item code) across all source pages. When
-eligible candidates are found the document asks: *"Duplicate entries
-detected — Review and Merge?"* listing every original entry
+eligible candidates are found the document asks: *"Duplicate entries found. Would you like to merge them?"* listing every original entry
 (quantity, rate, source amount, HSN, all PMIS identifiers, source
 page) and the proposed combined quantity and amount, with three
 choices — **Merge Selected**, **Keep Separate** and **Cancel**.
@@ -463,10 +465,22 @@ hospital-style document from the corrected structured data: original
 sections and entries in order, confirmed merges and added entries,
 removed entries and Patient Payable absent, recalculated section and
 bill totals, a single DRGU100 line where pharmacy/consumables apply,
-amount in words and the authorised-signatory line. It is marked as
-an edited working copy; the original uploaded PDF remains available
+amount in words and the authorised-signatory line. It is headed
+“Revised Bill - Rev N”; the original uploaded PDF remains available
 separately, untouched. No signatures, stamps or approvals are ever
 invented.
+
+**Format Settings.** The toolbar's **Format Settings** button opens a
+panel beside the document with a live preview (the same renderer as
+Save PDF): paper size (Letter/A4/Legal), orientation, margins, page
+border, heading/department/table/identifier font sizes, row and
+section spacing, display toggles (barcodes, CGHS second line, Doctor,
+Start/End dates, Order No., HSN, PMIS, Bed Details), and per-department
+show/hide (printed detail pages only — rows and totals are unchanged)
+with reordering, Restore Source Sequence and Reset to Hospital
+Default. **Save Format** stores the settings with the bill's next
+saved revision; **Cancel** discards draft changes. Display settings
+never change any amount.
 
 In **Data & Backup**: the data-folder path, bill/revision counts and
 sizes are shown. **Create backup** creates a dated ZIP in `Backups/`

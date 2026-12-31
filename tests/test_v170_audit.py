@@ -59,8 +59,8 @@ class StaticInvariant170Tests(unittest.TestCase):
     def test_app_version_current(self):
         # Kept current by each release (1.7.0 -> 1.8.0 -> 1.9.0 -> 2.0.0 -> 2.1.0 -> 2.2.0).
         app = (ROOT / "app.py").read_text(encoding="utf-8")
-        self.assertIn('VERSION = "2.7.0"', app)
-        self.assertIn("APP_VERSION='2.7.0'", self.html)
+        self.assertIn('VERSION = "2.8.0"', app)
+        self.assertIn("APP_VERSION='2.8.0'", self.html)
 
 
 class Catalogue170Tests(unittest.TestCase):

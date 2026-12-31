@@ -36,11 +36,11 @@ def portal_block():
 
 class Portal230StaticTests(unittest.TestCase):
     def test_version_230_everywhere(self):
-        self.assertIn('VERSION = "2.7.0"', (ROOT / "app.py").read_text(encoding="utf-8"))
-        self.assertIn("const APP_VERSION='2.7.0'", HTML)
-        self.assertIn('default="2.7.0"', (ROOT / "tools/make_release.py").read_text(encoding="utf-8"))
+        self.assertIn('VERSION = "2.8.0"', (ROOT / "app.py").read_text(encoding="utf-8"))
+        self.assertIn("const APP_VERSION='2.8.0'", HTML)
+        self.assertIn('default="2.8.0"', (ROOT / "tools/make_release.py").read_text(encoding="utf-8"))
         wf = (ROOT / ".github/workflows/build-windows.yml").read_text(encoding="utf-8")
-        self.assertIn("GovClaim-Studio-2.7.0-windows.zip", wf)
+        self.assertIn("GovClaim-Studio-2.8.0-windows.zip", wf)
         self.assertNotIn("GovClaim-Studio-2.2.0-windows.zip", wf)
 
     def test_portal_code_acceptance_broadened(self):
