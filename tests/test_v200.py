@@ -46,7 +46,11 @@ class Pharm200StaticTests(unittest.TestCase):
         self.assertIn("function mergePharmList(", HTML)
         self.assertIn("function authoritativeMerged(", HTML)
         # both Save PDF and View PDF pass the app-computed merged lists
-        self.assertEqual(HTML.count("mergedLists:authoritativeMerged("), 2)
+        # (2.8.0: via the shared hospPdfInputFull builder used by both paths)
+        self.assertEqual(HTML.count("mergedLists:authoritativeMerged("), 1)
+        self.assertIn("function hospPdfInputFull(", HTML)
+        self.assertIn("const pdfInput=hospPdfInputFull(", HTML)
+        self.assertIn("const pdfInput2=hospPdfInputFull(", HTML)
         # the v1.9.0 defect (View PDF forced unmerged rows) is gone
         self.assertNotIn("merge:false", HTML)
         # merge toggle persisted with the bill and restored on reopen

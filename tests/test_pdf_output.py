@@ -587,7 +587,9 @@ class PrintPathInvariantTests(unittest.TestCase):
         self.assertIn("${b('pdf','Save PDF')}", self.html)
         self.assertIn("if(id=='pdf')", self.html)
         self.assertIn("GovClaimPdf.createPdf", self.html)
-        self.assertIn("manualMerges:d.manualMerges||{}", self.html)
+        # 2.8.0: Save PDF builds its input via hospPdfInputFull (manualMerges passed through)
+        self.assertIn("manualMerges:(dataObj&&dataObj.manualMerges)||{}", self.html)
+        self.assertIn("const pdfInput=hospPdfInputFull(", self.html)
         self.assertIn("showSaveFilePicker", self.billpdf)
         self.assertNotIn("Print / PDF", self.html)     # Print button removed
         self.assertNotIn("window.print", self.html)

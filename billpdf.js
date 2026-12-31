@@ -685,7 +685,8 @@
     fonts: { title: 13, dept: 10.5, table: 8.2, small: 7.4 },
     spacing: { row: 1.06, section: 1 },
     show: { barcode: true, cghs: true, doctor: true, start: true, end: true, order: true, hsn: true, pmis: true, bed: true },
-    deptOrder: null
+    deptOrder: null,
+    deptHide: {}
   };
   function resolveHospFmt(f) {
     var out = JSON.parse(JSON.stringify(HOSP_FMT_DEFAULTS));
@@ -695,6 +696,7 @@
         if (f[sec] && typeof f[sec] === 'object') Object.keys(f[sec]).forEach(function (k) { if (f[sec][k] != null) out[sec][k] = f[sec][k]; });
       });
       if (Array.isArray(f.deptOrder)) out.deptOrder = f.deptOrder.slice();
+      if (f.deptHide && typeof f.deptHide === 'object') { out.deptHide = {}; Object.keys(f.deptHide).forEach(function (k) { if (f.deptHide[k]) out.deptHide[k] = 1; }); }
     }
     return out;
   }
@@ -1241,15 +1243,23 @@
     }
     var pcDeptIdx = deptOrder.map(function (dpt) { return (isPhFn(byDept[dpt][0]) || isCnFn(byDept[dpt][0])) ? 1 : 0; });
     var lastPcIdx = -1; pcDeptIdx.forEach(function (v, ix) { if (v) lastPcIdx = ix; });
+    var drguDone280 = false;
     deptOrder.forEach(function (dept, deptIdx) {
       var list = byDept[dept];
+      /* 2.8.0: a format-hidden department is omitted from the printed
+         detail pages only. Its rows, the Service Summary, all financial
+         totals and the claim calculation are unchanged. */
+      if (FMT.deptHide && FMT.deptHide[dept]) {
+        if (deptIdx === lastPcIdx && rc && !drguDone280) { y = drguBlock(y) + 2 * secGap; drguDone280 = true; }
+        return;
+      }
       ensureSpace(34 * secGap);
       doc.setFont(fontName, 'bold'); doc.setFontSize(fDept); doc.setTextColor(0, 0, 0);
       doc.text(deptLabel(dept), L, y + 4.4);
       y += 6.4 * secGap;
       var isPC = isPhFn(list[0]) || isCnFn(list[0]);
       y = (isPC ? pharmacyTable(list, y) : serviceTable(list, y)) + 3.4 * secGap;
-      if (deptIdx === lastPcIdx && rc) y = drguBlock(y) + 2 * secGap;
+      if (deptIdx === lastPcIdx && rc && !drguDone280) { y = drguBlock(y) + 2 * secGap; drguDone280 = true; }
     });
     if (leftoverRows.length) {
       ensureSpace(30 * secGap);
