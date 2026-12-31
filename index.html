@@ -942,7 +942,9 @@ function hospFmtPanelHtml(d,order,ro){
   return h;
 }
 function hospFind(d,uid){return (d.items||[]).concat(d.ex||[]).find(i=>i._uid===uid)}
-function hospAudit(i,field,from,to){i.audit=i.audit||[];i.audit.push({field,from:from==null?null:from,to:to==null?null:to,at:new Date().toISOString()})}
+function hospAuditRev(){try{if(typeof S!=='undefined'&&typeof s!=='undefined'&&S&&S[s])return (+(S[s].rev||0))+1}catch(e){}return null}
+function hospAuditUser(){try{if(typeof ownerInfo!=='undefined'&&ownerInfo){if(ownerInfo.ownerName)return ownerInfo.ownerName;if(ownerInfo.user)return ownerInfo.user;if(ownerInfo.username)return ownerInfo.username;if(ownerInfo.adminSessionActive)return 'Owner'}}catch(e){}return ''}
+function hospAudit(i,field,from,to,reason){i.audit=i.audit||[];i.audit.push({field,from:from==null?null:from,to:to==null?null:to,at:new Date().toISOString(),reason:reason||null,rev:hospAuditRev(),user:hospAuditUser(),uid:i._uid||null})}
 function hospSnapshot(d){return JSON.stringify({items:d.items||[],ex:d.ex||[],rows:d.rows||[],hospHidden:d.hospHidden||{},hospKeepSeparate:d.hospKeepSeparate||{}})}
 function hospApplySnapshot(d,o){d.items=o.items||[];d.ex=o.ex||[];d.rows=o.rows||[];d.hospHidden=o.hospHidden||{};d.hospKeepSeparate=o.hospKeepSeparate||{}}
 function hospPushUndo(d){hospHist.push(hospSnapshot(d));if(hospHist.length>40)hospHist.shift();hospRedo=[]}
@@ -974,9 +976,13 @@ function hospCodesOf(i){const cs=(i.codes&&i.codes.length)?i.codes:(i.code?[i.co
 const hospNorm=v=>String(v||'').toUpperCase().replace(/[^A-Z0-9%.]/g,'');
 function hospGroupKey(i){
   const cs=hospCodesOf(i);
-  if(cs.length!==1||cs[0]==='CC002'||cs[0]==='CC003')return null;
+  /* Merge-eligibility key (2.8.0): same department + sub-department +
+     exact single service code + exact rate + discount + normalized name.
+     CN002 consultations and CC002/CC003 repeated visits are never
+     auto-merge grouped. Rates are never averaged (merge sums qty/amt). */
+  if(cs.length!==1||cs[0]==='CC002'||cs[0]==='CC003'||cs[0]==='CN002')return null;
   if(isPh(i)||isCn(i))return null;
-  return [i.dept,cs[0],Math.round((+i.rate||0)*100),i.discPct==null?'':(+i.discPct),hospNorm(i.srcName||i.name)].join('|');
+  return [i.dept,i.subDept||'',cs[0],Math.round((+i.rate||0)*100),i.discPct==null?'':(+i.discPct),hospNorm(i.srcName||i.name)].join('|');
 }
 function hospPharmGroupKey(i){
   /* 2.6.0 full-identity key: section category + complete normalized
@@ -995,7 +1001,7 @@ function hospDupInfo(d){
     if(i.hospRm)continue;
     const k=hospGroupKey(i);if(k){if(!groups.has(k))groups.set(k,[]);groups.get(k).push(i)}
     const cs=hospCodesOf(i);
-    if(cs.length===1&&cs[0]!=='CC002'&&cs[0]!=='CC003'&&!isPh(i)&&!isCn(i)){const bk=i.dept+'|'+cs[0];if(!byCode.has(bk))byCode.set(bk,[]);byCode.get(bk).push(i)}
+    if(cs.length===1&&cs[0]!=='CC002'&&cs[0]!=='CC003'&&cs[0]!=='CN002'&&!isPh(i)&&!isCn(i)){const bk=i.dept+'|'+cs[0];if(!byCode.has(bk))byCode.set(bk,[]);byCode.get(bk).push(i)}
   }
   const conflicts=new Set(),conflictGroups=new Map();
   for(const arr of byCode.values()){
@@ -1519,7 +1525,7 @@ if(codeRaw!=null){
 if(isPc){const c1=codeRaw.split(',')[0].trim().toUpperCase();if(c1&&c1!==String(hItem.pcode||'')){hospAudit(hItem,'pcode',hItem.pcode||null,c1);hItem.pcode=c1;delete hItem.pcodes}}
 else{const toks=codeRaw.split('+').map(x=>x.trim().toUpperCase()).filter(x=>x&&/^[A-Z][A-Z0-9_-]{0,19}$/.test(x));const oldC=hospCodesOf(hItem);if(JSON.stringify(oldC)!==JSON.stringify(toks)){hospAudit(hItem,'code',oldC,toks);hItem.codes=toks;hItem.code=toks[0]||'';hItem.codeStr=toks.join('+')}}
 }
-const qv=gv('hosp-qty');if(qv!=null&&qv!==''&&+qv!==+hItem.qty){hospAudit(hItem,'qty',+hItem.qty,+qv);hItem.qty=+qv}
+const qv=gv('hosp-qty');if(qv!=null&&qv!==''&&+qv!==+hItem.qty){if(+qv<0){note='Quantity cannot be negative — correction not applied.';return draw()}const srcQ=hItem.origSrc?+hItem.origSrc.qty:+hItem.qty;let qtyReason=null;if(+qv>srcQ){qtyReason=(prompt('Quantity '+ +qv+' is above the source quantity ('+srcQ+'). Give a reason for the increase — required for the audit trail:','')||'').trim();if(!qtyReason){note='Quantity increase cancelled — a reason is required when quantity exceeds the source quantity.';return draw()}}hospAudit(hItem,'qty',+hItem.qty,+qv,qtyReason);hItem.qty=+qv}
 const mrEl=document.getElementById('hosp-manrate');const usEl=document.getElementById('hosp-usesrc');
 if(mrEl){const mv=mrEl.value.trim();if(mv!==''){const mvN=parseFloat(mv);if(!(mvN>0)){note='Approved manual rate must be a positive amount — correction not applied.';return draw()}if(+hItem.manualRate!==mvN){hospAudit(hItem,'manualRate',hItem.manualRate==null?null:+hItem.manualRate,mvN);hItem.manualRate=mvN}if(hItem.useSrcAmt){hospAudit(hItem,'useSrcAmt',1,null);delete hItem.useSrcAmt}}
 else if(hItem.manualRate!=null){hospAudit(hItem,'manualRate',+hItem.manualRate,null);delete hItem.manualRate}}
@@ -1542,12 +1548,13 @@ if(k.haddcode!==undefined){const code=(gv('hadd-code2')||'').trim().toUpperCase(
 if(!code){hospAddDraft={code,qty,dept};hospAddWarn='Enter a package code.';return draw()}
 const inf=hospCodeInfo(code,w);
 if(!inf.found||inf.rate==null){hospAddDraft={code,qty,dept};hospAddWarn='Code '+code+' not found in the Railway catalogue for the selected ward. No rate has been invented — use Smart Search, then review before adding.';return draw()}
+const addReason=(prompt('Adding code '+code+' creates a new entry that is not in the source bill. Give a reason for the audit trail (required):','')||'').trim();if(!addReason){hospAddDraft={code,qty,dept};hospAddWarn='A reason is required to add a new entry — addition cancelled.';return draw()}
 hospPushUndo(d);
 const sib=(d.items||[]).concat(d.ex||[]).find(i=>i.dept===dept);
 const isPc=isPh({dept})||isCn({dept});
 const dispName=inf.desc?inf.desc+(inf.desc.toUpperCase().includes(code)?'':' ('+code+')'):code;
-const it={dept,deptCode:sib?sib.deptCode:'',serial:'',pcode:isPc?code:'',name:dispName,srcName:dispName,qty:code==='CC003'?1:+qty.toFixed(2),rate:inf.rate,amt:0,discPct:null,codes:isPc?[]:[code],code:isPc?'':code,codeStr:isPc?'':code,hsn:'',pmis:'',pg:null,hospAdded:1,manuallyAdded:1,audit:[{field:'added',from:null,to:code,at:new Date().toISOString()}]};
-hospRecalcItem(it);it.origSrc=hospOrigOf(it);d.items.push(it);
+const it={dept,deptCode:sib?sib.deptCode:'',serial:'',pcode:isPc?code:'',name:dispName,srcName:dispName,qty:code==='CC003'?1:+qty.toFixed(2),rate:inf.rate,amt:0,discPct:null,codes:isPc?[]:[code],code:isPc?'':code,codeStr:isPc?'':code,hsn:'',pmis:'',pg:null,hospAdded:1,manuallyAdded:1,audit:[]};
+hospRecalcItem(it);it.origSrc=hospOrigOf(it);hospUid(it);hospAudit(it,'added',null,code,addReason);d.items.push(it);
 hospAddOpen=false;hospAddDraft=null;hospAddWarn='';hospAddDept=dept;note='Code '+code+' added to \u2018'+dept+'\u2019 at the selected-ward rate. Undo removes it.';return hospFinish()}
 if(k.hfmtopen!==undefined){hospFmtOpen=!hospFmtOpen;note=hospFmtOpen?'Format Settings open — the preview renders this bill with the draft layout; amounts are unchanged.':'Format Settings closed.';draw();if(hospFmtOpen)setTimeout(hospFmtRefreshPreview,30);return}
 if(k.hfmtsave!==undefined){const dd=S[s];dd.hospFmt=hospFmtClone(hospFmtState(dd));hospFmtDraft=null;hospFmtDraftFor=null;hospFmtOpen=false;dirty=true;note='Format settings saved with this bill — stored with its next saved revision. Bill amounts unchanged.';return draw()}

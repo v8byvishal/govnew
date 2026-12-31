@@ -34,9 +34,9 @@ function pharmMoney(d) {
   return { pharmC: pc, consC: cc, combinedC: pc + cc, pharmPct: pp, consPct: cp, pharmDiscC: pd, consDiscC: cd, discC: pd + cd, netC: pc + cc - pd - cd };
 }
 const api = new Function('R', 'CR', 'isPh', 'isCn', 'ccConcept', 'extractPackageCodes', 'isAn', 'pharmMoney', 'fmtPct', 'words', 'money', 'e', 'w', 'doc',
-  codeBlock + '\n' + hospBlock + '\n' + parseSeg + '\nreturn {hospEnsureMeta, parse};')
+  codeBlock + '\n' + hospBlock + '\n' + parseSeg + '\nreturn {hospEnsureMeta, parse, hospAudit, hospGroupKey, hospMergeInvestigation, hospSplitMerged};')
   (R, {}, isPh, isCn, undefined, undefined, (i) => isPh(i) || isCn(i), pharmMoney, fmtPct, words, money, e, 0, null);
-const { hospEnsureMeta, parse } = api;
+const { hospEnsureMeta, parse, hospAudit, hospGroupKey, hospMergeInvestigation, hospSplitMerged } = api;
 
 let fails = 0;
 function check(name, cond, extra) {
@@ -108,6 +108,32 @@ check('consultation item still parsed', (r.items || []).some(i => i.code === 'CN
   const d = { items: [{ _uid: 'x1', dept: 'Consultation', name: 'T', qty: 1, rate: 1, amt: 1 }] };
   hospEnsureMeta(d);
   check('hospEnsureMeta defaults sumLabel/bed', d.sumLabel && typeof d.sumLabel === 'object' && Array.isArray(d.bed));
+}
+
+/* Chunk D: audit completeness + merge eligibility rules */
+{
+  const it = { _uid: 'u1', dept: 'Investigations', name: 'X', qty: 1, rate: 100, amt: 100, codes: ['LB002'], code: 'LB002', srcName: 'X' };
+  hospAudit(it, 'qty', 1, 3, 'Verified against order');
+  const a = it.audit[it.audit.length - 1];
+  check('audit stores reason/rev/user/uid/at', a.field === 'qty' && a.from === 1 && a.to === 3 && a.reason === 'Verified against order' && a.uid === 'u1' && !!a.at && 'rev' in a && 'user' in a, JSON.stringify(a));
+  const cn = { dept: 'Consultation', name: 'CONSULTATION', codes: ['CN002'], code: 'CN002', qty: 1, rate: 350, amt: 350 };
+  check('CN002 never merge-grouped', hospGroupKey(cn) === null);
+  const cc2 = { dept: 'Room Rent', name: 'ICU', codes: ['CC002'], code: 'CC002', qty: 1, rate: 90, amt: 90 };
+  check('CC002 still excluded from merge groups', hospGroupKey(cc2) === null);
+  const a1 = { dept: 'Investigations', subDept: 'Biochemistry', name: 'CBC', codes: ['LB002'], code: 'LB002', qty: 1, rate: 219, amt: 219, srcName: 'CBC' };
+  const a2 = Object.assign({}, a1, { subDept: 'Haematology' });
+  const a3 = Object.assign({}, a1);
+  check('different sub-department -> different merge key', hospGroupKey(a1) !== hospGroupKey(a2) && hospGroupKey(a1) === hospGroupKey(a3));
+  const a4 = Object.assign({}, a1, { rate: 220 });
+  check('different rate -> different merge key (no averaging)', hospGroupKey(a1) !== hospGroupKey(a4));
+  const d = { items: [
+    { _uid: 'm1', dept: 'Investigations', subDept: 'Biochemistry', name: 'CBC', srcName: 'CBC', codes: ['LB002'], code: 'LB002', qty: 1, rate: 219, amt: 219 },
+    { _uid: 'm2', dept: 'Investigations', subDept: 'Biochemistry', name: 'CBC', srcName: 'CBC', codes: ['LB002'], code: 'LB002', qty: 2, rate: 219, amt: 438 },
+  ], ex: [] };
+  const first = hospMergeInvestigation(d, d.items.slice());
+  const mergedOk = !!(first && first.qty === 3 && first.amt === 657 && d.items[1].hospRm === 1);
+  const splitOk = !!(hospSplitMerged(d, first) && d.items[0].qty === 1 && d.items[0].amt === 219 && d.items[1].qty === 2 && !d.items[1].hospRm);
+  check('merge sums at first position; split restores originals', mergedOk && splitOk);
 }
 
 console.log(fails ? ('\n' + fails + ' CHECK(S) FAILED') : '\nALL HOSPITAL280 CHECKS PASSED');
