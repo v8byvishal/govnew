@@ -1,0 +1,13 @@
+# Keep source text LF on every platform (Windows checkouts otherwise
+# convert to CRLF, which breaks line-anchored regexes in the test
+# harnesses). Binaries are detected automatically.
+* text=auto
+*.html text eol=lf
+*.js   text eol=lf
+*.py   text eol=lf
+*.json text eol=lf
+*.md   text eol=lf
+*.yml  text eol=lf
+*.yaml text eol=lf
+*.txt  text eol=lf
+*.csv  text eol=lf

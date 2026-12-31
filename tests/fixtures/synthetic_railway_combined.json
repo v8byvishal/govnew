@@ -1,0 +1,16 @@
+{
+ "scheme": "Railway",
+ "ward": 0,
+ "merge": false,
+ "settings": {"paper": "A4", "orient": "portrait", "top": 44.2, "right": 11, "bottom": 69, "left": 12, "font": 11},
+ "data": {
+  "p": {"bill": "RW-ICR-2", "billRef": "2", "ip": "BPLIP2", "name": "Screenshot Reconstruction", "date": "03/02/2026", "age": "55Y/ 0M", "doa": "01/02/2026 09:00 AM", "dod": "03/02/2026 10:00 AM"},
+  "rows": [{"code": "CN001", "qty": 1, "f": 1}],
+  "items": [
+   {"dept": "IP Pharmacy", "name": "MED A", "rate": 1113588.04, "qty": 1, "amt": 1113588.04, "code": ""},
+   {"dept": "IP Pharmacy", "name": "MED B", "rate": 1000000, "qty": 1, "amt": 1000000, "code": ""},
+   {"dept": "Ward Consumables", "name": "CONS A", "rate": 104734.35, "qty": 1, "amt": 104734.35, "code": ""}
+  ],
+  "ex": [], "pp": [], "off": {}, "hr": {}, "auto": true, "sum": {}, "lines": [], "manualMerges": {}, "docId": "railway-combined-fixture"
+ }
+}

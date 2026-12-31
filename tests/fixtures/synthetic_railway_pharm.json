@@ -1,0 +1,16 @@
+{
+ "scheme": "Railway",
+ "ward": 0,
+ "merge": false,
+ "settings": {"paper": "A4", "orient": "portrait", "top": 44.2, "right": 11, "bottom": 69, "left": 12, "font": 11},
+ "data": {
+  "p": {"bill": "RW-ICR-1", "billRef": "1", "ip": "BPLIP1", "name": "Test Patient", "date": "03/02/2026", "age": "40Y/ 0M", "doa": "01/02/2026 09:00 AM", "dod": "03/02/2026 10:00 AM"},
+  "rows": [{"code": "CN001", "qty": 1, "f": 1}],
+  "items": [
+   {"dept": "IP Pharmacy", "name": "MED A", "rate": 5000, "qty": 1, "amt": 5000, "code": ""},
+   {"dept": "IP Pharmacy", "name": "MED B", "rate": 2500, "qty": 2, "amt": 5000, "code": ""},
+   {"dept": "Ward Consumables", "name": "CONS A", "rate": 2500, "qty": 1, "amt": 2500, "code": ""}
+  ],
+  "ex": [], "pp": [], "off": {}, "hr": {}, "auto": true, "sum": {}, "lines": [], "manualMerges": {}, "docId": "railway-pharm-fixture"
+ }
+}

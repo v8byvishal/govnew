@@ -1,0 +1,20 @@
+{
+ "scheme": "Railway",
+ "ward": 0,
+ "merge": false,
+ "settings": {"paper": "A4", "orient": "portrait", "top": 44.2, "right": 11, "bottom": 69, "left": 12, "font": 11},
+ "data": {
+  "p": {"bill": "33538", "billRef": "33538", "ip": "BPLIP44061", "name": "Mr. Santosh Kumar Sharma", "date": "05/12/2026", "age": "55Y/ 0M", "doa": "01/12/2026 09:00 AM", "dod": "05/12/2026 10:00 AM"},
+  "rows": [{"code": "CN001", "qty": 1, "f": 1, "manualRate": 775522.89}],
+  "items": [
+   {"dept": "IP Pharmacy", "name": "MED A", "rate": 1113588.04, "qty": 1, "amt": 1113588.04, "code": ""},
+   {"dept": "IP Pharmacy", "name": "MED B", "rate": 1000000, "qty": 1, "amt": 1000000, "code": ""},
+   {"dept": "Ward Consumables", "name": "CONS A", "rate": 104734.35, "qty": 1, "amt": 104734.35, "code": ""},
+   {"dept": "Investigations", "name": "CK (CPK): Creatine Kinase - Serum (289183)", "rate": 207, "qty": 1, "amt": 207, "code": ""},
+   {"dept": "Investigations", "name": "DOPPLER LOWER LIMB VENOUS BOTH (4241901)", "rate": 900, "qty": 1, "amt": 900, "code": ""},
+   {"dept": "Investigations", "name": "TRACHEOSTOMY CHANGE", "rate": 3125, "qty": 0.25, "amt": 781.25, "code": ""},
+   {"dept": "Investigations", "name": "WET MOUNT (278767)", "rate": 360, "qty": 1, "amt": 360, "code": ""}
+  ],
+  "ex": [], "pp": [], "off": {}, "hr": {}, "auto": true, "sum": {}, "lines": [], "manualMerges": {}, "docId": "railway-19-fixture"
+ }
+}
