@@ -190,6 +190,8 @@ jobs:
           $zip = "release/GovClaim-Studio-2.8.0-windows.zip"
           $exe = "dist/GovClaim Studio.exe"
           $zipHash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          if (-not (Test-Path $zip)) { throw "Release ZIP missing: $zip" }
+          if (-not (Test-Path $exe)) { throw "Packaged EXE missing: $exe" }
           $exeHash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
           $notes = @"
           Self-contained Windows application (no Python/Node/Docker/internet needed at runtime).
@@ -208,6 +210,10 @@ jobs:
             if ($pngs) { $shotInfo = "Interface screenshots attached: " + (($pngs | ForEach-Object { "$($_.Name) ($($_.Length) bytes)" }) -join ", ") }
           }
           $notes = $notes + "`n`n$shotInfo"
+          $notes | Set-Content -Encoding UTF8 -Path "release-notes.md"
           $assets = @($zip, "$exe", "release/SHA256SUMS.txt")
           if (Test-Path "screenshots") { $assets += Get-ChildItem "screenshots\*.png" | ForEach-Object { $_.FullName } }
-          gh release create ${{ github.ref_name }} @assets --title "GovClaim Studio ${{ github.ref_name }}" --notes $notes
+          gh release create ${{ github.ref_name }} --title "GovClaim Studio ${{ github.ref_name }}" --notes-file "release-notes.md"
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed with exit code $LASTEXITCODE" }
+          gh release upload ${{ github.ref_name }} @assets --clobber
+          if ($LASTEXITCODE -ne 0) { throw "gh release upload failed with exit code $LASTEXITCODE" }
