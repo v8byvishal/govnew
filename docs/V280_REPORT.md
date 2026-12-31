@@ -91,5 +91,26 @@ and all CGHS logic are unchanged.
 
 ## Release assets
 
-Pending tag `v2.8.0` CI build; hashes will be recorded here after the
-GitHub Release is published (same pattern as `docs/V270_REPORT.md`).
+GitHub Release **v2.8.0** published from tag `v2.8.0` (commit
+`461c0ab`) by CI run `52975373075` (all steps passed, including the
+packaged-EXE self-test, smoke launch, data-folder/workbook seeding,
+lifecycle and screenshot steps on windows-latest). A first tag attempt
+(run `52974850599`) passed every build/verify step but failed the
+release-attach step; the step was hardened (notes-file + separate
+upload) and the tag moved to the fix commit before publishing.
+Branch CI run `52975368208` also succeeded.
+
+- `GovClaim-Studio-2.8.0-windows.zip` — 11,851,132 bytes —
+  SHA-256 `abc2dd4002017e3a089835ed550135fd5a1ea076356a2afdd6308ac15dbef7c8`
+- `GovClaim.Studio.exe` — 11,583,361 bytes —
+  SHA-256 `6295708c4155bceb7fb4099e26832475283bf432f394ce6090fc3681bc5d7c08`
+- `SHA256SUMS.txt` — 356 bytes —
+  SHA-256 `22077fb3b6ec7242aff501dc784fed3c2512969bd1c82a5ca3cd32263c71b026`
+
+Release: https://github.com/v8byvishal/govnew/releases/tag/v2.8.0
+
+As noted above, packaged-EXE runtime behaviour on a real Windows
+desktop (panel/live-preview interaction, edits, save/reopen, PDF
+output) still needs the user's confirmation on their machine; the CI
+evidence covers build, self-test, smoke launch and served-UI checks
+only.
