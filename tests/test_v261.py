@@ -9,12 +9,12 @@ BILLPDF = (ROOT / "billpdf.js").read_text(encoding="utf-8")
 
 class Hospital261StaticTests(unittest.TestCase):
     def test_version_261_everywhere(self):
-        self.assertIn("const APP_VERSION='2.6.1'", HTML)
-        self.assertIn('VERSION = "2.6.1"', (ROOT / "app.py").read_text(encoding="utf-8"))
-        self.assertIn('default="2.6.1"', (ROOT / "tools/make_release.py").read_text(encoding="utf-8"))
+        self.assertIn("const APP_VERSION='2.7.0'", HTML)
+        self.assertIn('VERSION = "2.7.0"', (ROOT / "app.py").read_text(encoding="utf-8"))
+        self.assertIn('default="2.7.0"', (ROOT / "tools/make_release.py").read_text(encoding="utf-8"))
         wf = (ROOT / ".github/workflows/build-windows.yml").read_text(encoding="utf-8")
-        self.assertIn("GovClaim-Studio-2.6.1-windows.zip", wf)
-        self.assertIn("APP_VERSION='2\\.6\\.1'", wf)
+        self.assertIn("GovClaim-Studio-2.7.0-windows.zip", wf)
+        self.assertIn("APP_VERSION='2\\.7\\.0'", wf)
 
     def test_extracted_quantity_never_overwritten(self):
         # the unsafe 2.6.0 derivation is gone; validation + flagged derivation only

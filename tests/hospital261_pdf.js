@@ -146,7 +146,7 @@ const fmtIN = (c) => (c / 100).toLocaleString('en-IN', { minimumFractionDigits: 
 const tStd = pdfText('Railway_Standard_Format_Sample.pdf');
 const tA = pdfText('Railway_Hospital_Original_Format_Sample.pdf');
 const tB = pdfText('Railway_Hospital_Rate_Approved_Sample.pdf');
-const totalOf = (t) => { const m = t.match(/TOTAL[^0-9]*([\d,]+\.\d\d)/); return m ? m[1] : '?'; };
+const totalOf = (t) => { const m = t.match(/(?:Grand Total|TOTAL)[^0-9]*([\d,]+\.\d\d)/); return m ? m[1] : '?'; };
 console.log('app total (unresolved):', fmtIN(hsA.totalC), '| PDF total:', totalOf(tA), '| unresolved:', hsA.unresolved.length);
 console.log('app total (approved):', fmtIN(hsB.totalC), '| PDF total:', totalOf(tB), '| unresolved:', hsB.unresolved.length);
 if (totalOf(tA) !== fmtIN(hsA.totalC)) { console.log('FAIL PDF total must match app total (unresolved variant)'); process.exit(1); }

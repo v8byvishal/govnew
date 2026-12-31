@@ -17,6 +17,7 @@ and docId survive save + reopen verbatim; raw uploaded PDF preserved
 content-addressed). Interactive flows are covered by the jsdom
 harness uitest250 (release verification).
 """
+import re
 import shutil
 import subprocess
 import tempfile
@@ -65,7 +66,7 @@ class Hospital250StaticTests(unittest.TestCase):
     def test_document_first_workspace_replaces_grids(self):
         # new document-first surface
         for needle in ["data-hselrow", "hospdoc", "hospbill",
-                       "Duplicate entries detected — Review and Merge?",
+                       "Duplicate entries found. Would you like to merge them?",
                        "Merge Selected</button>", "Keep Separate",
                        "+ Add Code / Qty", "Save Correction",
                        "data-hmergegroup", "data-hkeepsep", "data-haddcode",
@@ -89,19 +90,19 @@ class Hospital250StaticTests(unittest.TestCase):
         self.assertNotIn("CLAIM AMT", HOSP_PDF)
         self.assertNotIn("FINANCIAL SUMMARY", HOSP_PDF)
         self.assertNotIn("CNSU100", HOSP_PDF)
-        self.assertIn("Section Total", HOSP_PDF)
-        self.assertIn("AMOUNT", HOSP_PDF)
+        self.assertIn("Dept Total", HOSP_PDF)
+        self.assertIn("Amount (", HOSP_PDF)
         self.assertIn("DRGU100", HOSP_PDF)
         # no automatic pharmacy grouping inside the hospital renderer
         self.assertNotIn("mergedLists", HOSP_PDF)
 
     def test_version_250_everywhere(self):
-        self.assertIn("const APP_VERSION='2.6.1'", HTML)
-        self.assertIn('VERSION = "2.6.1"', (ROOT / "app.py").read_text(encoding="utf-8"))
-        self.assertIn('default="2.6.1"', (ROOT / "tools/make_release.py").read_text(encoding="utf-8"))
+        self.assertIn("const APP_VERSION='2.7.0'", HTML)
+        self.assertIn('VERSION = "2.7.0"', (ROOT / "app.py").read_text(encoding="utf-8"))
+        self.assertIn('default="2.7.0"', (ROOT / "tools/make_release.py").read_text(encoding="utf-8"))
         wf = (ROOT / ".github/workflows/build-windows.yml").read_text(encoding="utf-8")
-        self.assertIn("GovClaim-Studio-2.6.1-windows.zip", wf)
-        self.assertIn("APP_VERSION='2\\.6\\.1'", wf)
+        self.assertIn("GovClaim-Studio-2.7.0-windows.zip", wf)
+        self.assertIn("APP_VERSION='2\\.7\\.0'", wf)
 
     def test_original_pdf_never_overwritten_surface(self):
         self.assertIn("/api/documents/raw", HTML)
@@ -129,14 +130,14 @@ class Hospital250PdfTests(unittest.TestCase):
         std = pdf_text(self.sample / "Railway_Standard_Format_Sample.pdf")
         hosp = pdf_text(self.sample / "Railway_Hospital_Original_Format_Sample.pdf")
         self.assertIn("TOTAL 25,184.00", std)
-        self.assertIn("TOTAL 25,184.00", hosp)
+        self.assertRegex(re.sub(r"\s+", " ", hosp), r"Grand Total\s*:?\s*25,184\.00")
         self.assertIn("Twenty Five Thousand One Hundred Eighty Four Rupees Only", hosp)
 
     def test_hospital_document_structure(self):
         hosp = pdf_text(self.sample / "Railway_Hospital_Original_Format_Sample.pdf")
-        for needle in ["Hospital Original Format", "ROOM RENT", "CONSULTATION", "LABORATORY",
+        for needle in ["In Patient Bill - Bill of Supply", "ROOM RENT", "CONSULTATION", "LABORATORY",
                        "RADIOLOGY", "PROCEDURES", "IP PHARMACY", "CONSUMABLES",
-                       "LB068+LB075", "RI066+RI070", "Section Total", "UHID250"]:
+                       "LB068+LB075", "RI066+RI070", "Dept Total", "UHID250"]:
             self.assertIn(needle, hosp, needle)
         self.assertEqual(hosp.count("DRGU100"), 1)
         self.assertNotIn("CNSU100", hosp)
@@ -148,13 +149,13 @@ class Hospital250PdfTests(unittest.TestCase):
     def test_confirmed_merge_first_occurrence_same_total(self):
         merged = pdf_text(self.sample / "Railway_Hospital_Merged_Entries_Sample.pdf")
         plain = pdf_text(self.sample / "Railway_Hospital_Original_Format_Sample.pdf")
-        self.assertIn("TOTAL 25,184.00", merged)
-        self.assertEqual(plain.count("LB002 COMPLETE BLOOD COUNT"), 2)
-        self.assertEqual(merged.count("LB002 COMPLETE BLOOD COUNT"), 1)
+        self.assertRegex(re.sub(r"\s+", " ", merged), r"Grand Total\s*:?\s*25,184\.00")
+        self.assertEqual(re.sub(r"\s+", " ", plain).count("LB002 COMPLETE BLOOD COUNT"), 2)
+        self.assertEqual(re.sub(r"\s+", " ", merged).count("LB002 COMPLETE BLOOD COUNT"), 1)
 
     def test_removed_entry_excluded_and_reconciled(self):
         rem = pdf_text(self.sample / "Railway_Hospital_Removed_Entry_Sample.pdf")
-        self.assertIn("TOTAL 24,684.00", rem)
+        self.assertRegex(re.sub(r"\s+", " ", rem), r"Grand Total\s*:?\s*24,684\.00")
         self.assertNotIn("MISC SERVICE NO CODE", rem)
 
 

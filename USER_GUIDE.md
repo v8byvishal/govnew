@@ -364,7 +364,17 @@ saved notes): copy `.md`, `.txt` or `.csv` files into
 
 ## Backup and restore
 
-## Railway Hospital Original Format (2.6.1)
+## Railway Hospital Original Format (2.7.0)
+
+The Hospital Original Format PDF follows the exact hospital HIS
+template: a Bill-of-Supply first page (GSTIN/reference line, patient
+header block, three-column Service Summary), the financial-summary
+second page, then department-wise detail pages in the original order
+with the hospital's own column layouts, followed by the DRGU100
+summary block and any Profile Breakup. Only values actually present
+in the uploaded hospital bill are printed - blank fields stay blank,
+nothing is invented. Patient Payable entries never appear in the
+claim document (the original PDF is preserved separately).
 
 Railway bills offer **two output formats** with identical
 calculations. In **New Bill** (Railway only), the toolbar's

@@ -152,7 +152,7 @@ check('workspace shows IRON profile once with combined code string', (wsIron.spl
 
 /* --- prompt rendering (§1) --- */
 const ws = hospitalWorkspaceHtml(prepared(), undefined);
-check('prompt heading uses Review and Merge text', ws.includes('Duplicate entries detected — Review and Merge?'));
+check('prompt heading uses Review and Merge text', ws.includes('Duplicate entries found. Would you like to merge them?'));
 check('merge button labelled Merge Selected (not Entries)', ws.includes('>Merge Selected</button>') && !ws.includes('Merge Selected Entries'));
 check('prompt shows proposed combined quantity 10 for VENFLON', ws.includes('Proposed combined: quantity 10'));
 check('prompt shows HSN + PMIS per original entry', ws.includes('HSN 90183990') && ws.includes(P('60601')) && ws.includes(P('60602')));
