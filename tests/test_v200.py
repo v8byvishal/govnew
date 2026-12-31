@@ -35,11 +35,11 @@ def run_node(args, timeout=300):
 class Pharm200StaticTests(unittest.TestCase):
     def test_version_200_everywhere(self):
         # version strings track the current release (2.2.0)
-        self.assertIn('VERSION = "2.6.0"', (ROOT / "app.py").read_text(encoding="utf-8"))
-        self.assertIn("const APP_VERSION='2.6.0'", HTML)
-        self.assertIn('default="2.6.0"', (ROOT / "tools/make_release.py").read_text(encoding="utf-8"))
+        self.assertIn('VERSION = "2.6.1"', (ROOT / "app.py").read_text(encoding="utf-8"))
+        self.assertIn("const APP_VERSION='2.6.1'", HTML)
+        self.assertIn('default="2.6.1"', (ROOT / "tools/make_release.py").read_text(encoding="utf-8"))
         wf = (ROOT / ".github/workflows/build-windows.yml").read_text(encoding="utf-8")
-        self.assertIn("GovClaim-Studio-2.6.0-windows.zip", wf)
+        self.assertIn("GovClaim-Studio-2.6.1-windows.zip", wf)
         self.assertNotIn("GovClaim-Studio-2.1.0-windows.zip", wf)
 
     def test_one_authoritative_merge_both_pdf_paths(self):

@@ -72,7 +72,7 @@ class Hospital250StaticTests(unittest.TestCase):
                        "id=\"hospUndo\"", "id=\"hospRedo\"", "hospKeepSeparate"]:
             self.assertIn(needle, HOSP_BLOCK, needle)
         # 2.4.0 grid-editor surface is gone from the hospital block
-        for gone in ["hospEditorHtml", "Original Source Entry", "Source Amount",
+        for gone in ["hospEditorHtml", "Original Source Entry", ">Source Amount<",
                      "Claim Amount", "Section navigation",
                      "haddsave", "hosp-amtov", "hosp-disc"]:
             self.assertNotIn(gone, HOSP_BLOCK, gone)
@@ -96,12 +96,12 @@ class Hospital250StaticTests(unittest.TestCase):
         self.assertNotIn("mergedLists", HOSP_PDF)
 
     def test_version_250_everywhere(self):
-        self.assertIn("const APP_VERSION='2.6.0'", HTML)
-        self.assertIn('VERSION = "2.6.0"', (ROOT / "app.py").read_text(encoding="utf-8"))
-        self.assertIn('default="2.6.0"', (ROOT / "tools/make_release.py").read_text(encoding="utf-8"))
+        self.assertIn("const APP_VERSION='2.6.1'", HTML)
+        self.assertIn('VERSION = "2.6.1"', (ROOT / "app.py").read_text(encoding="utf-8"))
+        self.assertIn('default="2.6.1"', (ROOT / "tools/make_release.py").read_text(encoding="utf-8"))
         wf = (ROOT / ".github/workflows/build-windows.yml").read_text(encoding="utf-8")
-        self.assertIn("GovClaim-Studio-2.6.0-windows.zip", wf)
-        self.assertIn("APP_VERSION='2\\.6\\.0'", wf)
+        self.assertIn("GovClaim-Studio-2.6.1-windows.zip", wf)
+        self.assertIn("APP_VERSION='2\\.6\\.1'", wf)
 
     def test_original_pdf_never_overwritten_surface(self):
         self.assertIn("/api/documents/raw", HTML)

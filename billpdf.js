@@ -503,10 +503,10 @@
         columnStyles: {
           0: { cellWidth: 12 * sx, halign: 'right' },
           1: { cellWidth: 19 * sx },
-          2: { cellWidth: 80 * sx },
+          2: { cellWidth: 76 * sx },
           3: { cellWidth: 13 * sx, halign: 'right' },
           4: { cellWidth: 21 * sx, halign: 'right' },
-          5: { cellWidth: 15 * sx, halign: 'right' },
+          5: { cellWidth: 19 * sx, halign: 'right' },
           6: { cellWidth: 27 * sx, halign: 'right', fontStyle: 'bold' }
         }
       }));
@@ -717,6 +717,7 @@
        and codeless entries. Presentation only; totals are unaffected. */
     function dispRate(i) {
       if (isPhFn(i) || isCnFn(i)) return +i.rate || 0;
+      if (i.manualRate != null && i.manualRate !== '') return +i.manualRate;
       var wardRate = function (code) { var x = R[code]; return x && x[w + 1] != null ? +x[w + 1] : 0; };
       var cc = ccConceptFn(i.editedName || i.srcName || i.name);
       if (cc) { var r1 = wardRate(cc.code); return r1 > 0 ? r1 : (+i.rate || 0); }
@@ -743,6 +744,13 @@
     var codelessC = 0;
     kept.forEach(function (i) { if (stdCodeless(i)) codelessC += cents(i.amt); });
     var totalC = rowsC + codelessC + drguC;
+    /* 2.6.1: when the caller supplies hospClaims (hospSummary result),
+       the PDF uses the exact application claims by source-row uid —
+       per-entry factors and approved rate resolutions included — so
+       screen and PDF totals can never diverge. */
+    var HC = input.hospClaims || null;
+    var unresSet = {};
+    if (HC && HC.unresolved) HC.unresolved.forEach(function (u) { unresSet[u] = 1; });
     /* per-entry claim allocation by consuming stored coded rows */
     var queue = {};
     allRows.forEach(function (r) {
@@ -762,6 +770,14 @@
       return gotC;
     }
     var cc003Done = false, claimOf = new Map(), pharmConsC = 0, codedOtherC = 0;
+    if (HC) {
+      totalC = +HC.totalC || totalC;
+      kept.forEach(function (i) {
+        var c = (HC.perItem && i._uid && HC.perItem[i._uid] != null) ? +HC.perItem[i._uid] : cents(i.amt);
+        claimOf.set(i, c);
+        if (isPhFn(i) || isCnFn(i)) pharmConsC += c; else codedOtherC += c;
+      });
+    } else {
     kept.forEach(function (i) {
       if (isPhFn(i) || isCnFn(i)) { claimOf.set(i, cents(i.amt)); pharmConsC += cents(i.amt); return; }
       var cc = ccConceptFn(i.editedName || i.srcName || i.name);
@@ -787,7 +803,8 @@
       if (stdCodeless(i)) claimC += cents(i.amt); /* 2.4.0: mirror the Standard codeless main-bill rows exactly, so both formats total identically for any source data */
       claimOf.set(i, claimC); codedOtherC += claimC;
     });
-    var leftoverRows = allRows.filter(function (r, idx) { return !usedRows[String(r.code || '').toUpperCase() + '|' + idx]; });
+    }
+    var leftoverRows = HC ? allRows.filter(function (r) { return r.nw; }) : allRows.filter(function (r, idx) { return !usedRows[String(r.code || '').toUpperCase() + '|' + idx]; });
     var leftoverC = leftoverRows.reduce(function (n, r) { return n + rowAmtC(r); }, 0);
 
     var G = layoutFor(st, pageW, pageH);
@@ -830,17 +847,23 @@
       doc.setFont(fontName, 'bold'); doc.setFontSize(10.5 * sf); doc.setTextColor(0, 0, 0);
       doc.text(titleText, L, hy + 4.2 * sy);
       hy += 6 * sy;
-      var bodyH = list.map(function (i) {
+      var bodyH = [];
+      var prevSub = '';
+      list.forEach(function (i) {
+        if (i.subDept && i.subDept !== prevSub) bodyH.push([{ content: String(i.subDept).toUpperCase(), colSpan: 6, styles: { fontStyle: 'bold', fillColor: [238, 242, 242] } }]);
+        prevSub = i.subDept || '';
         var cs = codesOf(i);
         var pcodes = (i.pcodes && i.pcodes.length) ? i.pcodes : (i.pcode ? [i.pcode] : []);
         var hsns = (i.hsns && i.hsns.length) ? i.hsns : (i.hsn ? [i.hsn] : []);
         var pmiss = (i.pmisList && i.pmisList.length) ? i.pmisList : (i.pmis ? [i.pmis] : []);
         var ids = [];
+        if (i.serial) ids.push('SL ' + i.serial);
         if (hsns.length) ids.push('HSN ' + hsns.join(', '));
         if (pmiss.length) ids.push(pmiss.join(', '));
         var desc = String(i.name || '') + (ids.length ? '\n' + ids.join(' \u00b7 ') : '');
         var codeCell = (isPhFn(i) || isCnFn(i)) ? pcodes.join(', ') : cs.join('+');
-        return [desc, codeCell, qtyFmt(i.qty), money(dispRate(i)), i.discPct == null ? '' : String(+i.discPct) + '%', money(((claimOf.has(i) ? claimOf.get(i) : cents(i.amt))) / 100)];
+        var amtTxt = unresSet[i._uid] ? 'Ward Rate Unavailable \u2014 Review Required' : money(((claimOf.has(i) ? claimOf.get(i) : cents(i.amt))) / 100);
+        bodyH.push([desc, codeCell, qtyFmt(i.qty), money(dispRate(i)), i.discPct == null ? '' : String(+i.discPct) + '%', amtTxt]);
       });
       var secClaimC = list.reduce(function (n, i) { return n + (claimOf.has(i) ? claimOf.get(i) : cents(i.amt)); }, 0);
       bodyH.push([{ content: 'Section Total', styles: { halign: 'right', fontStyle: 'bold' } }, '', '', '', '', money(secClaimC / 100)]);
@@ -910,6 +933,12 @@
     }
     if (rc && ((rc.pharmDiscC || 0) + (rc.consDiscC || 0))) sumLine('Less: Pharmacy & Consumables Discount', -((rc.pharmDiscC || 0) + (rc.consDiscC || 0)));
     if (rc) sumLine('DRGU100 \u2014 IP Pharmacy / Drug Bill (Including Consumables)', rc.netC, true);
+    if (HC && HC.unresolved && HC.unresolved.length) {
+      if (y + 10 * sy > BOTLIM + 12 * sy) { doc.addPage(); y = TOP; }
+      doc.setFont(fontName, 'bold'); doc.setFontSize(9 * sf); doc.setTextColor(176, 0, 32);
+      doc.text('Ward Rate Unavailable \u2014 Review Required: ' + HC.unresolved.length + ' item(s) are not priced at workbook rates (see flagged rows above).', L, y + 3.4 * sy);
+      doc.setTextColor(0, 0, 0); y += 5.4 * sy;
+    }
     if (allocTotalC !== totalC) sumLine('Reconciliation to Main-Bill Total', totalC - allocTotalC);
     /* TOTAL box (standard geometry), words, credit/signatory */
     if (y + 30 * sy > BOTLIM + 24 * sy) { doc.addPage(); y = TOP; }

@@ -364,7 +364,7 @@ saved notes): copy `.md`, `.txt` or `.csv` files into
 
 ## Backup and restore
 
-## Railway Hospital Original Format (2.6.0)
+## Railway Hospital Original Format (2.6.1)
 
 Railway bills offer **two output formats** with identical
 calculations. In **New Bill** (Railway only), the toolbar's
@@ -423,6 +423,23 @@ separate. Combined package codes (for example IRON Profile
 LB068+LB075+LB126) remain a single entry at the catalogue sum.
 Section identifiers such as (999311) are shown only where the source
 bill actually supports them.
+
+**Quantities, rates and adjustments (2.6.1 integrity rules).** The
+quantity extracted from the hospital PDF is never overwritten — if
+*rate × quantity × (1 − discount)* does not match the billed amount,
+the row is flagged *⚠ verify source amount* and both values are kept
+for your review. If a code has no rate in the selected ward's workbook,
+the entry is marked **Ward Rate Unavailable — Review Required** (in the
+document banner, on the row and in the PDF) instead of being silently
+claimed at zero: open the entry to approve a manual rate, confirm
+**Use Hospital Source Amount**, or correct the code via Smart Search.
+Combined codes are checked component by component. Adjustment factors
+belong to each source entry, so the same code at 100%, 50% and 25% on
+different rows stays independent after edits, saving and PDF
+generation. Sub-department headings (for example Microbiology under
+Investigations) and original serial numbers are retained in the
+document. CGHS portal paste also accepts pipe-delimited
+(Markdown-style) tables.
 
 **Adding a code.** *+ Add Code / Qty* opens a small inline form
 (Package Code, Quantity, Section). The selected-ward corrigendum

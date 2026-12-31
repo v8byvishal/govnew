@@ -20,7 +20,7 @@ tr.ed,.m .ed{background:#dbeafe}tr.nw{background:#dcfce7}#vw{position:fixed;righ
 <style>.pq{display:none}.tot{font-size:15px;margin:14px 0 4px}h3{margin:10px 0 6px}.merge-warn{background:#fff3cd!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.badge{display:inline-block;border:1px solid #999;border-radius:10px;padding:0 6px;font-size:11px;margin-left:4px;white-space:nowrap}.badge.custom{border-color:#0b4f4d;color:#0b4f4d}.badge.missing{border-color:#b3261e;color:#b3261e}.badge.official{border-color:#555;color:#333}.badge.cons{background:#fff3cd;border-color:#b58900;color:#7a5b00;font-weight:700}.rgbox input{margin:2px 0}.rgbox label{display:block;margin:4px 0}.saved-item{border-top:1px solid #ddd;padding:8px 0}.saved-item .actions{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.hospwrap{padding:2px 0}.hospbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 10px}.hospsp{flex:1}
 .hospaddbar{display:flex;flex-wrap:wrap;gap:8px;align-items:end;border:1px solid #0b4f4d;border-radius:8px;padding:8px 10px;margin:0 0 10px;background:#eef6f5}
 .hospaddbar label{display:flex;flex-direction:column;font-size:12px;gap:2px}.hospaddbar input{width:150px}.hospaddbar input[type=number]{width:80px}
-.hospmerge{border:1px solid #b58900;background:#fffbe6;border-radius:8px;padding:10px 12px;margin:0 0 12px}.hospmergegrp{margin:8px 0}.hospconflict{color:#7a3b00}
+.hospmerge{border:1px solid #b58900;background:#fffbe6;border-radius:8px;padding:10px 12px;margin:0 0 12px}.hospmergegrp{margin:8px 0}.hospconflict{color:#7a3b00}.hospunresbanner{border:1px solid #b00020;background:#fff1f1;color:#7a0000;border-radius:8px;padding:10px 12px;margin:0 0 12px}.hospunres{color:#b00020;font-weight:600}.hospflag{color:#97690a}.hospsubrow td{background:#eef2f2;font-weight:700}.hospunresbox{border:1px solid #d9a5a5;background:#fff6f6;border-radius:6px;padding:8px 10px;margin:6px 0}.hospunresopts{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;margin-top:6px}
 .hospmergebtns{display:flex;gap:6px;margin-top:6px}.hospmergetop{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .hospdoc{background:#fff;border:1px solid #c9d4d4;border-radius:4px;padding:18px 20px;box-shadow:0 1px 4px #0001}
 .hosphead{text-align:center;border-bottom:2px solid #333;padding-bottom:8px;margin-bottom:12px}.hosptitle{font-size:18px;font-weight:700}
@@ -425,6 +425,20 @@ function parsePortalPaste(text,batchId){
   lines.forEach((raw,idx)=>{
     const lineNo=idx+1;
     if(!raw.trim())return;
+    if(raw.includes('|')){
+      /* 2.6.1: pipe-delimited (Markdown-style) rows — split into cells,
+       * drop markdown separator rows, then reuse header mapping /
+       * token scanning exactly like tab rows. Pipes are separators,
+       * never package codes. */
+      let cells=raw.split('|').map(c=>c.trim());
+      if(cells.length&&cells[0]==='')cells.shift();
+      if(cells.length&&cells[cells.length-1]==='')cells.pop();
+      if(cells.length&&cells.every(c=>/^:?-{2,}:?$/.test(c)))return;
+      const hm=headerIndex(cells);if(hm){headerMap=hm;return}
+      if(headerMap&&cells.length>=5){mappedRow(cells,lineNo,raw);return}
+      const toks=[];for(const c of cells)if(c)for(const p of c.split(/\s+/))if(p)toks.push(p);
+      scanTokens(toks,lineNo,raw);return;
+    }
     if(raw.includes('\t')){
       const cells=raw.split('\t').map(c=>c.trim());
       const hm=headerIndex(cells);
@@ -446,15 +460,26 @@ function parsePortalPaste(text,batchId){
   return {rows,rejected,batchId:batch};
 }
 /*PORTALPARSE_END*/
-function parse(pages){const it=[];let cur,dept='',deptCode='',head='',pp=0,pn=0;const lines=[],sum={};
+function parse(pages){const it=[];let cur,dept='',deptCode='',head='',pp=0,pn=0,curSub='';const lines=[],sum={};
 for(const pg of pages){pn++;const rows=[];pg.filter(i=>i.h<20&&i.s.trim()).sort((a,b)=>b.y-a.y||a.x-b.x).forEach(i=>{let r=rows.at(-1);if(!r||r.y-i.y>3)rows.push(r={y:i.y,c:[]});r.c.push(i)});
 for(const r of rows){r.c.sort((a,b)=>a.x-b.x);const col=(a,b)=>r.c.filter(i=>i.x>=a&&i.x<b).map(i=>i.s).join('').trim(),t=r.c.map(i=>i.s).join(' ').replace(/\s+/g,' ');
-if(head.length<6000)head+=t+'\n';lines.push([pn,t]);if(t=='Patient Payable'){pp=1;cur=null;continue}const sm=t.match(/^\d+\s+(\D.*?)\s*\(\s*(\d{6})\s*\)\s+([\d,]+\.\d\d)$/);if(sm){sum[sm[1]]=+sm[3].replace(/,/g,'');continue}
-const d=t.match(/^(\D.*?)\s*\(\s*(\d{6})\s*\)$/);if(d){dept=d[1];deptCode=d[2];cur=null;continue}
+if(head.length<6000)head+=t+'\n';lines.push([pn,t]);if(t=='Patient Payable'){pp=1;cur=null;curSub='';continue}const sm=t.match(/^\d+\s+(\D.*?)\s*\(\s*(\d{6})\s*\)\s+([\d,]+\.\d\d)$/);if(sm){sum[sm[1]]=+sm[3].replace(/,/g,'');continue}
+const d=t.match(/^(\D.*?)\s*\(\s*(\d{6})\s*\)$/);if(d){dept=d[1];deptCode=d[2];cur=null;curSub='';continue}
 if(/^(Name\s*:|Payer|SL\.|No$|Code\b|Page \d)/.test(t))continue;
-const[s0,s1]=r.c;if(s0.x<44&&/^[\d,]+$/.test(s0.s.trim())&&s1&&s1.x<75&&/^\d+$/.test(s1.s.trim())){const n=a=>parseFloat(a.replace(/,/g,''))||0;cur=null;if(dept){const discRaw=col(247,370).trim(),discM=discRaw.match(/^(\d+(?:\.\d{1,2})?)\s*%?$/);it.push(cur={dept,deptCode,serial:s0.s.trim(),pcode:s1.s.trim(),discPct:discM?+discM[1]:null,name:col(75,216),al:col(216,247),qty:n(col(370,455)),rate:n(col(455,505)),amt:n(col(515,700)),k:0,pp,pg:pn,src:t,raw:t})}}
+const[s0,s1]=r.c;if(s0.x<44&&/^[\d,]+$/.test(s0.s.trim())&&s1&&s1.x<75&&/^\d+$/.test(s1.s.trim())){const n=a=>parseFloat(a.replace(/,/g,''))||0;cur=null;if(dept){const discRaw=col(247,370).trim(),discM=discRaw.match(/^(\d+(?:\.\d{1,2})?)\s*%?$/);it.push(cur={dept,deptCode,subDept:curSub,serial:s0.s.trim(),pcode:s1.s.trim(),discPct:discM?+discM[1]:null,name:col(75,216),al:col(216,247),qty:n(col(370,455)),rate:n(col(455,505)),amt:n(col(515,700)),k:0,pp,pg:pn,src:t,raw:t})}}
+else if(!cur&&!col(0,75)&&/^[A-Za-z][A-Za-z &\-]{2,40}$/.test(col(75,216).trim())&&!/total|subtotal/i.test(t)&&!/\d/.test(t)){curSub=col(75,216).trim()}/* 2.6.1: standalone sub-department heading (e.g. Microbiology) preserved as section sub-structure, never glued into an item name */
 else if(cur&&!col(0,75)&&cur.k++<6){cur.name+=' '+col(75,216);cur.al+=col(216,247);cur.raw+=' '+t}else cur=null}}
-it.forEach(i=>{if(i.rate)i.qty=+(i.amt/i.rate).toFixed(2);
+it.forEach(i=>{
+/* 2.6.1 CRITICAL FIX: the quantity extracted from the source table is
+ * NEVER overwritten with amount/rate (that silently corrupted billed
+ * quantities whenever the source row carried a discount). The
+ * rate x qty x (1-disc%) relationship is validated instead and any
+ * mismatch is flagged for review. Only a completely blank source
+ * quantity cell is derived — and then explicitly flagged. */
+i.srcQty=+i.qty||0;
+const _disc=i.discPct==null?0:+i.discPct;
+if(!(i.qty>0)&&i.rate&&i.amt&&_disc<100){i.qty=+(i.amt/i.rate/(1-_disc/100)).toFixed(2);i.qtyDerived=1;(i.review=i.review||[]).push('Quantity was blank in the source and has been derived from amount / rate - please verify')}
+if(i.rate&&i.qty>0){const _exp=(+i.rate)*(+i.qty)*(1-_disc/100);if(Math.abs(_exp-(+i.amt||0))>1.01){(i.review=i.review||[]).push('Source amount differs from rate x qty'+(_disc?' after '+_disc+'% discount':'')+' - please verify')}}
 {const rawAll=(i.raw||'')+' '+(i.name||'')+' '+(i.al||'');
 const pmM=/PMIS[0-9A-Za-z-]*/i.exec(rawAll);if(pmM)i.pmis=pmM[0].toUpperCase();
 const hsM=/HSN[^0-9]{0,4}(\d{6,8})/i.exec(rawAll);if(hsM)i.hsn=hsM[1];else if(/^\d{6,8}$/.test((i.al||'').trim()))i.hsn=(i.al||'').trim();
@@ -469,7 +494,7 @@ const a=head.match(/Age\s*:\s*(\d+)\s*Yr\s*(\d+)\s*M/i);
 return{sum,lines,items:it,p:{bill:g(/Bill No\s*:\s*(BPL[\w-]+|\S+-\d+)/),name:g(/Name\s*:\s*((?:Mr|Mrs|Ms|Master|Baby|Dr|Smt)\b\.?.*?)(?:\s+IP No|\n)/i),age:a?`${a[1]}Y/ ${a[2]}M`:'',sex:g(/Sex\s*:\s*(Male|Female)/),ip:g(/IP No\s*:\s*(\w*\d+)/),doa:dt('Admission'),dod:dt('Discharge'),date:dt('Discharge').slice(0,10)}}}
 
 const UI={pdfGenerating:'Generating PDF…',pdfSaved:'PDF saved',pdfCancelled:'PDF save cancelled.',pdfFailed:'PDF generation failed. Please check the application logs.',backupCreating:'Creating backup…',backupCreated:'Backup created',restoreCreating:'Restoring…',restoreDone:'Restore complete. Saved bills refreshed.'};
-const APP_VERSION='2.6.0',W=['General','Semi Private','Private'],$=q=>document.querySelector(q),e=v=>String(v??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),money=v=>(+v||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const APP_VERSION='2.6.1',W=['General','Semi Private','Private'],$=q=>document.querySelector(q),e=v=>String(v??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),money=v=>(+v||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const blank=()=>({p:{},rows:[],items:[],pp:[],ex:[],sum:{},lines:[],off:{},del:[],pe:{},hr:{},auto:true,manualMerges:{},docId:'',outputFormat:'standard',hospHidden:{},pharmDisc:10,consDisc:10,portalText:'',portalBatches:[],recon:[]});
 let S={CGHS:blank(),Railway:blank()},s='CGHS',w=0,pan='',merge=false,note='',doc,hist=[],found=[],saved=[],total=0,st={top:44.2,right:11,bottom:69,left:12,paper:'A4',orient:'portrait',font:11,annex:1,hl:0,breakPos:'page'};
 let ragHits=[],ragQuery='',sysInfo=null,backups=[],fontCache=null,CR={},deletedSaved=[],savedTab='CGHS',savedQuery='',savedTotal=0,savedFilters={from:'',to:'',min:'',max:''},finalizing=false,serverOk=false,srvState='starting',srvFails=0,curUpload=null,statsInfo=null,revView='',revScheme='',revBill='',revRows=[],revHistory=[],customCodes=[],customQuery='',customForm={},codeReport=null,codeCheck={},ownerInfo=null,adminToken='',dirty=false;
@@ -852,14 +877,26 @@ function hospSnapshot(d){return JSON.stringify({items:d.items||[],ex:d.ex||[],ro
 function hospApplySnapshot(d,o){d.items=o.items||[];d.ex=o.ex||[];d.rows=o.rows||[];d.hospHidden=o.hospHidden||{};d.hospKeepSeparate=o.hospKeepSeparate||{}}
 function hospPushUndo(d){hospHist.push(hospSnapshot(d));if(hospHist.length>40)hospHist.shift();hospRedo=[]}
 function hospRederive(d){
-  /* Preserve stored procedure-rule factors (and any manual rate) from
-   * the current coded rows across re-derivation: editing a quantity
-   * or code in the hospital document must never silently drop an
-   * already-applied 100/50/25 adjustment. */
-  const oldF={},oldMR={};
-  for(const r of (d.rows||[])){const c=String(r.code||'').toUpperCase();if(!c||r.nw)continue;if(r.fix&&r.f!=null)oldF[c]=+r.f;if(r.manualRate!=null&&r.manualRate!=='')oldMR[c]=r.manualRate}
+  /* 2.6.1: stored procedure-rule factors (and approved manual rates) are
+   * preserved per SOURCE ROW by stable _uid via the rows' srcUids —
+   * never by package code alone, so different adjustment factors for
+   * the same code stay independent across edits/re-derivation.
+   * Legacy rows without srcUids fall back to the old by-code transfer
+   * (one-time migration; the derived rows then carry srcUids). */
+  const fByUid={},mrByUid={},oldF={},oldMR={};
+  for(const r of (d.rows||[])){
+    if(r.nw)continue;const c=String(r.code||'').toUpperCase();if(!c)continue;
+    if(r.fix&&r.f!=null)oldF[c]=+r.f;
+    if(r.manualRate!=null&&r.manualRate!=='')oldMR[c]=r.manualRate;
+    const us=(r.srcUids&&r.srcUids.length)?r.srcUids:[];
+    us.forEach(u=>{if(r.fix&&r.f!=null)fByUid[u]=+r.f;if(r.manualRate!=null&&r.manualRate!=='')mrByUid[u]=r.manualRate});
+  }
+  for(const i of (d.items||[]).concat(d.ex||[])){
+    if(i._uid&&fByUid[i._uid]!=null)i.hospF=fByUid[i._uid];
+    else if(i.hospF==null){const hit=hospCodesOf(i).find(c=>oldF[c]!=null);if(hit)i.hospF=oldF[hit]}
+    if(i._uid&&mrByUid[i._uid]!=null&&i.manualRate==null)i.manualRate=mrByUid[i._uid];
+  }
   const drv=deriveCodedRows(d,'Railway',w);
-  for(const r of drv.rows){const c=String(r.code||'').toUpperCase();if(r.nw)continue;if(oldF[c]!=null){r.f=oldF[c];r.fix=true}if(oldMR[c]!=null&&r.manualRate==null)r.manualRate=oldMR[c]}
   d.rows=drv.rows;d.hr=drv.hr;
 }
 function hospRecalcItem(i){if(i.amtOverride==null){const disc=i.discPct==null?0:+i.discPct;i.amt=Math.round((+i.rate||0)*100*(+i.qty||0)*Math.max(0,(100-disc)/100))/100}return i}
@@ -983,24 +1020,37 @@ function hospSplitMerged(d,first){
 function deriveCodedRows(d,scheme,ward){
   ward=+ward||0;
   const rows=[],byKey={};
-  const addR=(c,q,f,by)=>{const key=c+'|'+(f||1);let o=byKey[key];
-    if(o){if(c=='CC003'){o.qty=1;return}o.qty+=q}
-    else{o={code:c,qty:c=='CC003'?1:q,f:f||1,fix:!!f,nw:by=='man',au:by=='au'};if(typeof attachCustomSnapshot==='function')attachCustomSnapshot(o);byKey[key]=o;rows.push(o)}};
+  /* 2.6.1: rows carry the stable source-row ids (srcUids) that contributed
+   * to them, and grouping is by code + per-entry factor (+ approved
+   * manual-rate key) so different adjustments for the same code never
+   * collapse into one row. */
+  const addR=(c,q,f,by,uid,mrKey,mrVal)=>{const fe=f||1;const key=c+'|'+fe+'|'+(mrKey||'');let o=byKey[key];
+    if(o){if(c=='CC003'){o.qty=1}else o.qty+=q}
+    else{o={code:c,qty:c=='CC003'?1:q,f:fe,fix:!!f,nw:by=='man',au:by=='au'};if(typeof attachCustomSnapshot==='function')attachCustomSnapshot(o);if(mrVal!=null)o.manualRate=mrVal;byKey[key]=o;rows.push(o)}
+    if(uid){o.srcUids=o.srcUids||[];if(!o.srcUids.includes(uid))o.srcUids.push(uid)}};
   const hr={};let ccPrev='';
   const src=(d.items||[]).concat((d.ex||[]).filter(i=>i.hospAdded));
   for(const i of src){
     if(i.hospRm||(d.hospHidden&&d.hospHidden[i.dept])){ccPrev='';continue}
+    const iF=i.hospF!=null?+i.hospF:0;
+    const mrFor=cd=>{let v=null;
+      if(i.useSrcAmt&&(+i.qty||0)>0)v=+(+i.amt||0)/(+i.qty||0);
+      else if(i.manualRate!=null&&i.manualRate!=='')v=+i.manualRate;
+      if(v==null)return null;
+      const inf=(typeof hospCodeInfo==='function')?hospCodeInfo(cd,ward):null;
+      if(inf&&inf.found&&inf.rate!=null)return null;
+      return v};
     const cc=!isPh(i)&&!isCn(i)?ccConcept(i.editedName||i.srcName||i.name):null;
     if(cc){const sig=cc.code+'|'+String(i.srcName||i.name).toUpperCase().replace(/\s+/g,' ').trim()+'|'+i.amt+'|'+i.qty+'|'+(i.pg||0);
       if(sig===ccPrev)continue;ccPrev=sig;
-      if(cc.code=='CC002'){const q=cc.qty!=null?cc.qty:(R.CC002&&R.CC002[ward+1]?i.amt/R.CC002[ward+1]:0);if(q>0)addR('CC002',q,0,'au')}
-      else addR('CC003',1,0,'au');
+      if(cc.code=='CC002'){const q=cc.qty!=null?cc.qty:(R.CC002&&R.CC002[ward+1]?i.amt/R.CC002[ward+1]:0);if(q>0){const _m=mrFor('CC002');addR('CC002',q,iF,'au',i._uid,_m!=null?'M':null,_m)}}
+      else{const _m=mrFor('CC003');addR('CC003',1,iF,'au',i._uid,_m!=null?'M':null,_m)}
       continue}
     ccPrev='';
-    if(i.dept=='Room Rent')addR(/ICU|HDU|CCU/i.test(i.name)?'CC001':'WC001',i.qty,0,'au');
+    if(i.dept=='Room Rent'){const _rc=/ICU|HDU|CCU/i.test(i.name)?'CC001':'WC001';const _m=mrFor(_rc);addR(_rc,i.qty,iF,'au',i._uid,_m!=null?'M':null,_m)}
     else if(!isPh(i)&&!isCn(i)&&(scheme=='Railway'||i.dept=='Consultation')){
       const codes=hospCodesOf(i);
-      for(const cd of codes){addR(cd,cd=='CC002'?(R.CC002&&R.CC002[ward+1]?i.amt/R.CC002[ward+1]:i.qty):cd=='CC003'?1:i.qty*(/HALF DAY/i.test(i.name)?.5:1),0,'au');
+      for(const cd of codes){const _m=mrFor(cd);addR(cd,cd=='CC002'?(R.CC002&&R.CC002[ward+1]?i.amt/R.CC002[ward+1]:i.qty):cd=='CC003'?1:i.qty*(/HALF DAY/i.test(i.name)?.5:1),iF,'au',i._uid,_m!=null?'M':null,_m);
         if(R[cd]&&Math.abs(R[cd][1]-i.rate)>1&&!/^CC00[23]$/.test(cd))hr[cd]=i.rate}}
   }
   const manual=(d.rows||[]).filter(r=>r.nw&&!r.portal);
@@ -1021,6 +1071,7 @@ function hospRowRate(d,r,ward){
 }
 function hospDispRate(d,i,ward){
   if(isPh(i)||isCn(i))return +i.rate||0;
+  if(i.manualRate!=null&&i.manualRate!=='')return +i.manualRate;
   const cc=ccConcept(i.editedName||i.srcName||i.name);
   if(cc){const r=hospRateOf(d,cc.code,ward);return r>0?r:(+i.rate||0)}
   if(i.dept=='Room Rent'){const code=/ICU|HDU|CCU/i.test(i.name)?'CC001':'WC001';const r=hospRateOf(d,code,ward);return r>0?r:(+i.rate||0)}
@@ -1032,6 +1083,7 @@ function hospIdentLine(i){
   const hs=(i.hsns&&i.hsns.length)?i.hsns:(i.hsn?[i.hsn]:[]);
   const pm=(i.pmisList&&i.pmisList.length)?i.pmisList:(i.pmis?[i.pmis]:[]);
   const parts=[];
+  if(i.serial)parts.unshift('SL '+i.serial);
   if(hs.length)parts.push('HSN '+hs.join(', '));
   if(pm.length)parts.push(pm.join(', '));
   return parts.join(' · ');
@@ -1042,24 +1094,45 @@ function hospSummary(d,ward){
   const items=(d.items||[]).concat((d.ex||[]).filter(i=>i.hospAdded));
   const rowByCode={};(d.rows||[]).forEach(r=>{if(r.code&&rowByCode[r.code]==null)rowByCode[r.code]=r});
   const fOf=code=>{const r=rowByCode[code];return r&&r.f!=null?+r.f:1};
+  /* 2.6.1: each entry's OWN preserved adjustment factor (hospF, keyed by
+   * stable source-row _uid) wins; only entries without one fall back to
+   * the first coded row for the code. Different factors for the same
+   * code therefore remain independent. */
+  const fOfIt=(i,code)=>i.hospF!=null?+i.hospF:fOf(code);
+  /* 2.6.1: a component resolves only from a real selected-ward rate
+   * (catalogue/custom/snapshot or an explicitly approved row rate) or
+   * the entry's approved manual rate. Missing => null (unresolved) —
+   * never silently priced at zero as if processed. */
+  const rateAvail=cd=>{const inf=hospCodeInfo(cd,ward);if(inf.found&&inf.rate!=null&&+inf.rate>0)return +inf.rate;const r=hospRateOf(d,cd,ward);return r>0?r:null};
+  const rateFor=(i,cd)=>{const a=rateAvail(cd);if(a!=null)return a;if(i.manualRate!=null&&i.manualRate!=='')return +i.manualRate;return null};
+  const unresolved=[];
   const perItem={},perDept={};
   const deptOf=dept=>perDept[dept]||(perDept[dept]={claimC:0,grossC:0,count:0});
   let codedC=0,codelessC=0,grossPhC=0,grossCnC=0,origC=0,cc003Seen=false;
+  const amtCOf=v=>Math.round((+v||0)*100);
   for(const i of items){
     const o=i.origSrc;origC+=Math.round(((o?o.amt:i.amt)||0)*100);
     if(i.hospRm||hidden[i.dept]){perItem[i._uid]=0;continue}
     const D=deptOf(i.dept);D.count++;
-    if(isPh(i)||isCn(i)){const amtC=i.amtOverride!=null?Math.round((+i.amtOverride)*100):Math.round((+i.amt||0)*100);perItem[i._uid]=amtC;D.grossC+=amtC;if(isPh(i))grossPhC+=amtC;else grossCnC+=amtC;continue}
+    if(isPh(i)||isCn(i)){const amtC=i.amtOverride!=null?amtCOf(i.amtOverride):amtCOf(i.amt);perItem[i._uid]=amtC;D.grossC+=amtC;if(isPh(i))grossPhC+=amtC;else grossCnC+=amtC;continue}
     let claimC=0;const cc=ccConcept(i.editedName||i.srcName||i.name);
-    if(cc&&cc.code=='CC003'){const q=cc003Seen?0:1;cc003Seen=true;claimC=Math.round(hospRateOf(d,'CC003',ward)*100*q*fOf('CC003'))}
-    else if(cc&&cc.code=='CC002'){const q=cc.qty!=null?cc.qty:(R.CC002&&R.CC002[ward+1]?(+i.amt||0)/R.CC002[ward+1]:0);claimC=Math.round(hospRateOf(d,'CC002',ward)*100*q*fOf('CC002'))}
-    else if(i.dept=='Room Rent'){const code=/ICU|HDU|CCU/i.test(i.name)?'CC001':'WC001';claimC=Math.round(hospRateOf(d,code,ward)*100*(+i.qty||0)*fOf(code))}
+    const cc003Qty=()=>{const q=cc003Seen?0:1;cc003Seen=true;return q};
+    if(i.useSrcAmt){
+      /* User-approved fallback: claim the preserved hospital source
+       * amount for this entry (CC003 once-only rule still applies). */
+      const is003=(cc&&cc.code=='CC003')||hospCodesOf(i).includes('CC003');
+      claimC=is003?(cc003Qty()?amtCOf(i.amt):0):amtCOf(i.amt);
+    }
+    else if(cc&&cc.code=='CC003'){const q=cc003Qty();const rt=rateFor(i,'CC003');if(rt==null){if(q)unresolved.push({uid:i._uid,dept:i.dept,name:i.name,codes:['CC003']})}else claimC=Math.round(rt*100*q*fOfIt(i,'CC003'))}
+    else if(cc&&cc.code=='CC002'){const q=cc.qty!=null?cc.qty:(R.CC002&&R.CC002[ward+1]?(+i.amt||0)/R.CC002[ward+1]:0);const rt=rateFor(i,'CC002');if(rt==null){if(q>0)unresolved.push({uid:i._uid,dept:i.dept,name:i.name,codes:['CC002']})}else claimC=Math.round(rt*100*q*fOfIt(i,'CC002'))}
+    else if(i.dept=='Room Rent'){const code=/ICU|HDU|CCU/i.test(i.name)?'CC001':'WC001';const rt=rateFor(i,code);if(rt==null)unresolved.push({uid:i._uid,dept:i.dept,name:i.name,codes:[code]});else claimC=Math.round(rt*100*(+i.qty||0)*fOfIt(i,code))}
     else{
       const codes=hospCodesOf(i);
-      if(codes.length){for(const cd of codes){let q;if(cd=='CC003'){q=cc003Seen?0:1;cc003Seen=true}else if(cd=='CC002'){q=(R.CC002&&R.CC002[ward+1]?(+i.amt||0)/R.CC002[ward+1]:(+i.qty||0))}else q=(+i.qty||0)*(/HALF DAY/i.test(i.name)?.5:1);claimC+=Math.round(hospRateOf(d,cd,ward)*100*q*fOf(cd))}}
+      if(codes.length){const miss=[];for(const cd of codes){let q;if(cd=='CC003'){q=cc003Qty()}else if(cd=='CC002'){q=(R.CC002&&R.CC002[ward+1]?(+i.amt||0)/R.CC002[ward+1]:(+i.qty||0))}else q=(+i.qty||0)*(/HALF DAY/i.test(i.name)?.5:1);const rt=rateFor(i,cd);if(rt==null){if(q>0)miss.push(cd)}else claimC+=Math.round(rt*100*q*fOfIt(i,cd))}if(miss.length)unresolved.push({uid:i._uid,dept:i.dept,name:i.name,codes:miss})}
       else{claimC=0}
     }
-    const dispC=claimC+((!i.code&&!isAn(i)&&i.dept!=='Room Rent')?(i.amtOverride!=null?Math.round((+i.amtOverride)*100):Math.round((+i.amt||0)*100)):0);if(!i.code&&!isAn(i)&&i.dept!=='Room Rent')codelessC+=dispC-claimC;codedC+=claimC;D.claimC+=dispC;perItem[i._uid]=dispC;
+    const codelessAmt=(!i.code&&!isAn(i)&&i.dept!=='Room Rent'&&!i.useSrcAmt)?(i.amtOverride!=null?amtCOf(i.amtOverride):amtCOf(i.amt)):0;
+    const dispC=claimC+codelessAmt;if(codelessAmt)codelessC+=codelessAmt;codedC+=claimC;D.claimC+=dispC;perItem[i._uid]=dispC;
   }
   let manualC=0;
   for(const r of (d.rows||[]).filter(r=>r.nw&&!r.portal)){
@@ -1068,7 +1141,20 @@ function hospSummary(d,ward){
   }
   const pm=pharmMoney(d);
   const drguC=(d.off&&d.off.DRGU100)?0:pm.netC;
-  return {totalC:codedC+codelessC+manualC+drguC,codedC,codelessC,manualC,drguC,origC,grossPhC,grossCnC,perItem,perDept,pm};
+  return {totalC:codedC+codelessC+manualC+drguC,codedC,codelessC,manualC,drguC,origC,grossPhC,grossCnC,perItem,perDept,pm,unresolved};
+}
+function hospMissingCodes(d,i,ward){
+  /* 2.6.1: component codes of this entry with no selected-ward rate and
+   * no user-approved manual/source-amount resolution. Empty when the
+   * entry is fully priced or explicitly approved. */
+  ward=+ward||0;
+  if(i.manualRate!=null&&i.manualRate!=='')return [];
+  if(i.useSrcAmt)return [];
+  const avail=cd=>{const inf=hospCodeInfo(cd,ward);if(inf.found&&inf.rate!=null&&+inf.rate>0)return true;return hospRateOf(d,cd,ward)>0};
+  const cc=ccConcept(i.editedName||i.srcName||i.name);
+  if(cc)return avail(cc.code)?[]:[cc.code];
+  if(i.dept=='Room Rent'){const code=/ICU|HDU|CCU/i.test(i.name)?'CC001':'WC001';return avail(code)?[]:[code]}
+  return hospCodesOf(i).filter(cd=>!avail(cd));
 }
 function hospCodeInfo(code,ward){
   code=String(code||'').toUpperCase();
@@ -1084,11 +1170,13 @@ function hospRowEditorHtml(d,i){
   const codeVal=draft?draft.code:(isPc?((i.pcodes&&i.pcodes.length)?i.pcodes.join(', '):(i.pcode||'')):(i.codeStr||hospCodesOf(i).join('+')));
   const qtyVal=draft?draft.qty:+i.qty;
   const o=i.origSrc||{};
+  const miss=hospMissingCodes(d,i,w);const showRes=miss.length||i.manualRate!=null||i.useSrcAmt;const manVal=draft&&draft.manrate!=null?draft.manrate:(i.manualRate!=null?i.manualRate:'');const srcChecked=draft&&draft.usesrc!=null?draft.usesrc:!!i.useSrcAmt;
   const lastAudit=(i.audit&&i.audit.length)?i.audit.slice(-3).map(a=>e(a.field+': '+JSON.stringify(a.from)+' \u2192 '+JSON.stringify(a.to))).join(' \u00b7 '):'';
   return `<tr class="hospeditrow"><td colspan="6"><div class="hospedit">
   <label>Description <input id="hosp-name" value="${e(nameVal)}" aria-label="Description"></label>
   <label>${isPc?'Item Code':'Package Code'} <input id="hosp-code" value="${e(codeVal)}" aria-label="${isPc?'Item Code':'Package Code'}"></label>
   <label>Quantity <input id="hosp-qty" type="number" step="any" min="0" value="${qtyVal}" aria-label="Quantity"></label>
+  ${showRes?`<div class="hospunresbox">${miss.length?`<b>Ward Rate Unavailable — Review Required</b> — no selected-ward workbook rate for ${e(miss.join(', '))}. This entry is not priced at a workbook rate until you approve one option below:`:`<b>Rate resolution on this entry:</b> ${i.useSrcAmt?'Hospital Bill Amount approved (₹'+e(money(i.amt))+')':'Approved manual rate ₹'+e(money(i.manualRate))} — clear both fields and Save Correction to remove this approval.`}<div class="hospunresopts"><label>Approved manual rate (₹) <input id="hosp-manrate" type="number" step="any" min="0" value="${e(manVal)}" aria-label="Approved manual rate"></label><label><input id="hosp-usesrc" type="checkbox" ${srcChecked?'checked':''} aria-label="Use Hospital Bill Amount"> Use Hospital Bill Amount (₹${money(i.amt)})</label><button data-hospsmart="${e(i._uid)}">Smart Search</button></div></div>`:''}
   <span class="hospeditbtns">
   <button data-hsave="${e(i._uid)}" title="Save correction at this position">Save Correction</button>
   <button data-hsel="">Cancel</button>
@@ -1180,6 +1268,10 @@ function hospitalWorkspaceHtml(d,hs,ro){
       h+='</div>';
     }
   }
+  if(hs.unresolved&&hs.unresolved.length){
+    const unames=hs.unresolved.slice(0,4).map(u=>e(u.name||'')+' ['+e((u.codes||[]).join(', '))+']').join('; ');
+    h+=`<div class="hospunresbanner" role="alert">⚠ <b>Ward Rate Unavailable — Review Required:</b> ${hs.unresolved.length} entr${hs.unresolved.length===1?'y has':'ies have'} no selected-ward workbook rate and ${hs.unresolved.length===1?'is':'are'} not priced at workbook rates: ${unames}${hs.unresolved.length>4?' …':''}. Open an entry to approve a manual rate or use the hospital source amount.</div>`;
+  }
   h+='<div class="hospdoc">';
   h+=`<div class="hosphead"><div class="hosptitle">${e(p.hosp||p.hospital||'Hospital Bill')}</div><div class="hospsub">Edited working copy — the original hospital PDF is preserved separately</div>`;
   const meta=[['Bill No',p.bill],['Bill Date',p.date],['Patient Name',p.name],['Age / Sex',[p.age,p.sex].filter(Boolean).join(' / ')],['IP / BPLIP',p.ip],['UHID',p.uhid],['Admission (DOA)',p.doa],['Discharge (DOD)',p.dod]].filter(x=>x[1]!=null&&String(x[1]).trim()!=='');
@@ -1193,14 +1285,17 @@ function hospitalWorkspaceHtml(d,hs,ro){
     if(!keptRows.length)continue;
     const dcRaw=keptRows[0].deptCode||all[0].deptCode||'';const dc=dcRaw&&!(hospSharedCodes.has(dcRaw)&&!/pharmacy/i.test(dept))?dcRaw:'';
     h+=`<div class="hospsec"><h3>${e(String(dept).toUpperCase())}${dc?' ('+e(dc)+')':''}</h3><table class="hospbill"><thead><tr><th>Particulars</th><th>Code</th><th class="n">Qty</th><th class="n">Rate (₹)</th><th class="n">Disc %</th><th class="n">Amount (₹)</th></tr></thead><tbody>`;
-    let secC=0;
+    let secC=0,prevSub='';
     for(const i of keptRows){
       const amtC=hs.perItem[i._uid]||0;secC+=amtC;
+      if(i.subDept&&i.subDept!==prevSub)h+=`<tr class="hospsubrow"><td colspan="6">${e(String(i.subDept).toUpperCase())}</td></tr>`;
+      prevSub=i.subDept||'';
+      const unres=hs.unresolved&&hs.unresolved.some(u=>u.uid===i._uid);
       const isPc=isPh(i)||isCn(i);
       const codeCell=isPc?(((i.pcodes&&i.pcodes.length)?i.pcodes:(i.pcode?[i.pcode]:[])).join(', ')):hospCodesOf(i).join('+');
       const ids=hospIdentLine(i);
       const sel=hospSel===i._uid;
-      h+=`<tr class="hosprow${sel?' hospsel':''}" ${ro?'':`data-hselrow="${e(i._uid)}" tabindex="0"`} title="${ro?'':'Click to correct this entry'}"><td>${e(i.name||'')}${ids?`<br><small>${e(ids)}</small>`:''}</td><td>${e(codeCell)}</td><td class="n">${+i.qty.toFixed(2)}</td><td class="n">${money(hospDispRate(d,i,w))}</td><td class="n">${i.discPct==null?'':i.discPct+'%'}</td><td class="n">${money(amtC/100)}</td></tr>`;
+      h+=`<tr class="hosprow${sel?' hospsel':''}" ${ro?'':`data-hselrow="${e(i._uid)}" tabindex="0"`} title="${ro?'':'Click to correct this entry'}"><td>${e(i.name||'')}${ids?`<br><small>${e(ids)}</small>`:''}${i.review&&i.review.length?`<br><small class="hospflag" title="${e(i.review.join(' '))}">⚠ verify source amount</small>`:''}</td><td>${e(codeCell)}</td><td class="n">${+i.qty.toFixed(2)}</td><td class="n">${money(hospDispRate(d,i,w))}</td><td class="n">${i.discPct==null?'':i.discPct+'%'}</td><td class="n">${unres?'<span class="hospunres">Ward Rate Unavailable — Review Required</span>':money(amtC/100)}</td></tr>`;
       if(sel&&hospEditOpen&&!ro)h+=hospRowEditorHtml(d,i);
     }
     h+=`<tr class="hospsubtotal"><td colspan="5">Section Total</td><td class="n">${money(secC/100)}</td></tr></tbody></table></div>`;
@@ -1248,9 +1343,9 @@ if(typeof document!=='undefined'&&document.addEventListener){
     if(typeof s==='undefined'||s!='Railway')return;
     const d=S[s];if(!d||d.outputFormat!='hospital')return;
     const t=ev.target;
-    if(t.id==='hosp-name'||t.id==='hosp-code'||t.id==='hosp-qty'){
+    if(t.id==='hosp-name'||t.id==='hosp-code'||t.id==='hosp-qty'||t.id==='hosp-manrate'||t.id==='hosp-usesrc'){
       const i=hospFind(d,hospSel);if(!i)return;
-      hospDraft={uid:i._uid,name:document.getElementById('hosp-name')?document.getElementById('hosp-name').value:i.name,code:document.getElementById('hosp-code')?document.getElementById('hosp-code').value:(i.codeStr||hospCodesOf(i).join('+')),qty:document.getElementById('hosp-qty')?+document.getElementById('hosp-qty').value:+i.qty};
+      hospDraft={uid:i._uid,name:document.getElementById('hosp-name')?document.getElementById('hosp-name').value:i.name,code:document.getElementById('hosp-code')?document.getElementById('hosp-code').value:(i.codeStr||hospCodesOf(i).join('+')),qty:document.getElementById('hosp-qty')?+document.getElementById('hosp-qty').value:+i.qty,manrate:document.getElementById('hosp-manrate')?document.getElementById('hosp-manrate').value:null,usesrc:document.getElementById('hosp-usesrc')?document.getElementById('hosp-usesrc').checked:null};
     }
     if(t.id==='hadd-code2'||t.id==='hadd-qty2'||t.id==='hadd-dept2'){
       hospAddDraft={code:document.getElementById('hadd-code2')?document.getElementById('hadd-code2').value:'',qty:document.getElementById('hadd-qty2')?+document.getElementById('hadd-qty2').value:1,dept:document.getElementById('hadd-dept2')?document.getElementById('hadd-dept2').value:''};
@@ -1331,7 +1426,7 @@ try{const ix=await api('rag/index-document',{docId:d.docId||'',bill:d.p.bill||''
 note=`${doc.numPages} page, ${r.items.length} items read`}catch(x){note='Could not open PDF: '+x.message}draw()}
 async function view(n){$('#vw').hidden=false;const g=await doc.getPage(n),v=g.getViewport({scale:1.7}),c=$('#cv');c.width=v.width;c.height=v.height;g.render({canvasContext:c.getContext('2d'),viewport:v})}
 document.onclick=async ev=>{const t=ev.target.closest('button');if(!t)return;const d=S[s],k=t.dataset,id=t.id;
-if(s=='Railway'&&d.outputFormat=='hospital'&&(k.hsel!==undefined||k.hsave!==undefined||k.hremove!==undefined||k.hsplit!==undefined||k.hundoentry!==undefined||k.hkeepsep!==undefined||k.hmergegroup!==undefined||k.hmergeselect!==undefined||k.hmergecancel!==undefined||k.haddtogglecode!==undefined||k.haddcode!==undefined||k.hsmartsearch!==undefined||k.hsavebill!==undefined||k.hsavepdf!==undefined||k.hview!==undefined||id=='hospUndo'||id=='hospRedo')){
+if(s=='Railway'&&d.outputFormat=='hospital'&&(k.hsel!==undefined||k.hsave!==undefined||k.hremove!==undefined||k.hsplit!==undefined||k.hundoentry!==undefined||k.hkeepsep!==undefined||k.hmergegroup!==undefined||k.hmergeselect!==undefined||k.hmergecancel!==undefined||k.haddtogglecode!==undefined||k.haddcode!==undefined||k.hsmartsearch!==undefined||k.hospsmart!==undefined||k.hsavebill!==undefined||k.hsavepdf!==undefined||k.hview!==undefined||id=='hospUndo'||id=='hospRedo')){
 const hospFinish=()=>{dirty=true;hospRederive(d);return draw()};
 const gv=x=>{const el=document.getElementById(x);return el?el.value:null};
 if(id=='hospUndo'||k.hundoentry!==undefined){if(hospHist.length){const o=JSON.parse(hospHist.pop());hospRedo.push(hospSnapshot(d));hospApplySnapshot(d,o);hospDraft=null;hospEditOpen=false;note='Hospital edit undone.'}else note='Nothing to undo.';return hospFinish()}
@@ -1354,6 +1449,10 @@ if(isPc){const c1=codeRaw.split(',')[0].trim().toUpperCase();if(c1&&c1!==String(
 else{const toks=codeRaw.split('+').map(x=>x.trim().toUpperCase()).filter(x=>x&&/^[A-Z][A-Z0-9_-]{0,19}$/.test(x));const oldC=hospCodesOf(hItem);if(JSON.stringify(oldC)!==JSON.stringify(toks)){hospAudit(hItem,'code',oldC,toks);hItem.codes=toks;hItem.code=toks[0]||'';hItem.codeStr=toks.join('+')}}
 }
 const qv=gv('hosp-qty');if(qv!=null&&qv!==''&&+qv!==+hItem.qty){hospAudit(hItem,'qty',+hItem.qty,+qv);hItem.qty=+qv}
+const mrEl=document.getElementById('hosp-manrate');const usEl=document.getElementById('hosp-usesrc');
+if(mrEl){const mv=mrEl.value.trim();if(mv!==''){const mvN=parseFloat(mv);if(!(mvN>0)){note='Approved manual rate must be a positive amount — correction not applied.';return draw()}if(+hItem.manualRate!==mvN){hospAudit(hItem,'manualRate',hItem.manualRate==null?null:+hItem.manualRate,mvN);hItem.manualRate=mvN}if(hItem.useSrcAmt){hospAudit(hItem,'useSrcAmt',1,null);delete hItem.useSrcAmt}}
+else if(hItem.manualRate!=null){hospAudit(hItem,'manualRate',+hItem.manualRate,null);delete hItem.manualRate}}
+if(usEl&&!hItem.manualRate){const uv=usEl.checked?1:0;const cur=hItem.useSrcAmt?1:0;if(uv!==cur){hospAudit(hItem,'useSrcAmt',cur||null,uv||null);if(uv)hItem.useSrcAmt=1;else delete hItem.useSrcAmt}}
 hospRecalcItem(hItem);
 hospDraft=null;hospEditOpen=false;note='Entry updated — totals recalculated.';return hospFinish()}
 if(k.hremove!==undefined&&hItem){hospPushUndo(d);hItem.hospRm=1;hospAudit(hItem,'removed',0,1);hospSel=null;hospEditOpen=false;hospDraft=null;note='Entry removed from the edited output (retained in the saved bill; Undo restores it).';return hospFinish()}
@@ -1367,6 +1466,7 @@ if(!code){hospAddWarn='Enter a code or name to search.';return draw()}
 hospAddDraft={code,qty:parseFloat(gv('hadd-qty2'))||1,dept:(gv('hadd-dept2')||'').trim()};hospAddOpen=true;ragQuery=code;hospAddWarn='';
 try{ragHits=(await api('rag/search',{q:code,docId:d.docId||''})).hits;note=ragHits.length?'Smart Search suggestions — review each one, then Add to Bill there. Nothing was added automatically.':'No Smart Search match — no rate has been invented.'}catch{note='Smart Search unavailable right now — the bill is unchanged.'}
 nav='rag';return draw()}
+if(k.hospsmart!==undefined){const it2=hospFind(d,k.hospsmart);ragQuery=it2?((it2.name||'')+' '+hospCodesOf(it2).join('+')).trim():'';try{ragHits=(await api('rag/search',{q:ragQuery,docId:d.docId||''})).hits;note=ragHits.length?'Smart Search suggestions — review each one, then assign the correct code here. Nothing was changed automatically.':'No Smart Search match — no rate has been invented.'}catch{note='Smart Search unavailable right now — the entry is unchanged.'}nav='rag';return draw()}
 if(k.haddcode!==undefined){const code=(gv('hadd-code2')||'').trim().toUpperCase();const qty=parseFloat(gv('hadd-qty2'))||1;const dept=(gv('hadd-dept2')||'').trim();
 if(!code){hospAddDraft={code,qty,dept};hospAddWarn='Enter a package code.';return draw()}
 const inf=hospCodeInfo(code,w);
@@ -1384,10 +1484,10 @@ return draw()}
 if(id=='exitApp'||k.exit!==undefined){await exitApp();return}if(id=='srvReconnect'){await reconnectNow();return}
 if(id=='vx'){$('#vw').hidden=true;return}if(id=='bpClose'){$('#billPreview').hidden=true;return draw()}if(t.closest('#billPreviewBody'))return;if(id=='clearPortal'){if(confirm('Clear the saved raw portal text and paste batches?\nImported bill rows stay in the bill.')){snap();d.portalText='';d.portalBatches=[];note='Portal source text cleared. Imported rows remain in the bill.'}return draw()}
 if(t.dataset.reconuse!==undefined){const en=(d.recon||[]).find(x=>x.portalUid===t.dataset.recon);const hosp=en&&d.rows.find(r=>r._uid===en.hospUid),port=en&&d.rows.find(r=>r._uid===en.portalUid);if(en&&hosp&&port){snap();en.use=t.dataset.reconuse;hosp.holdout=en.use==='portal';port.holdout=en.use==='hospital';note=en.code+': claim now uses '+(en.use==='portal'?'portal':'hospital')+' values. Both source records are retained.'}return draw()}
-if(t.dataset.viewpdf!==undefined){const c=saved[+t.dataset.viewpdf];if(!c)return draw();try{const j=await api('claims/'+c.id);if(!fontCache){try{fontCache=await GovClaimPdf.loadFonts()}catch{fontCache=null}}const useM=typeof(j.data&&j.data.mergeOn)==='boolean'?j.data.mergeOn:true;const pdfInput2={scheme:j.scheme,ward:+j.ward,merge:useM,breakupPos:(j.data&&j.data.printSettings&&j.data.printSettings.breakPos)||'page',settings:{...(j.data&&j.data.printSettings||{})},data:j.data,R,wordsFn:words,isPh,isCn,isAn,isProc,ccConcept,fonts:fontCache,CR,manualMerges:(j.data&&j.data.manualMerges)||{},mergedLists:authoritativeMerged(j.data||{},useM)};const doc2=(j.scheme=='Railway'&&j.data&&j.data.outputFormat=='hospital'&&GovClaimPdf.createHospitalPdf)?GovClaimPdf.createHospitalPdf(pdfInput2):GovClaimPdf.createPdf(pdfInput2);const url=URL.createObjectURL(doc2.output('blob'));window.open(url,'_blank');note='PDF opened for bill '+j.bill}catch{note='Could not open the PDF for this bill.'}return draw()}
+if(t.dataset.viewpdf!==undefined){const c=saved[+t.dataset.viewpdf];if(!c)return draw();try{const j=await api('claims/'+c.id);if(!fontCache){try{fontCache=await GovClaimPdf.loadFonts()}catch{fontCache=null}}const useM=typeof(j.data&&j.data.mergeOn)==='boolean'?j.data.mergeOn:true;const jd=j.data||{};const hsV=(j.scheme=='Railway'&&jd.outputFormat=='hospital')?(hospEnsureMeta(jd),hospSummary(jd,+j.ward||0)):null;const pdfInput2={scheme:j.scheme,ward:+j.ward,merge:useM,breakupPos:(j.data&&j.data.printSettings&&j.data.printSettings.breakPos)||'page',settings:{...(j.data&&j.data.printSettings||{})},data:j.data,R,wordsFn:words,isPh,isCn,isAn,isProc,ccConcept,fonts:fontCache,CR,hospClaims:hsV?{totalC:hsV.totalC,perItem:hsV.perItem,unresolved:(hsV.unresolved||[]).map(u=>u.uid)}:null,manualMerges:(j.data&&j.data.manualMerges)||{},mergedLists:authoritativeMerged(j.data||{},useM)};const doc2=(j.scheme=='Railway'&&j.data&&j.data.outputFormat=='hospital'&&GovClaimPdf.createHospitalPdf)?GovClaimPdf.createHospitalPdf(pdfInput2):GovClaimPdf.createPdf(pdfInput2);const url=URL.createObjectURL(doc2.output('blob'));window.open(url,'_blank');note='PDF opened for bill '+j.bill}catch{note='Could not open the PDF for this bill.'}return draw()}
 if(t.dataset.regdl!==undefined){return downloadRegister(t.dataset.regdl=='range'?{scheme:'',from:($('#reg-from')||{}).value||'',to:($('#reg-to')||{}).value||''}:t.dataset.regdl)}
 if(t.dataset.manualmerge!==undefined){const f=t.dataset.manualmerge,dd=S[s],srcs=dd.items.concat(dd.ex).filter(i=>/pharmacy/i.test(i.dept)&&String(i.name||'').toUpperCase().replace(/[^A-Z0-9%.]/g,'')==f);const tq=srcs.reduce((a,i)=>a+(+i.qty||0),0),ta=srcs.reduce((a,i)=>a+(+i.amt||0),0),wr=tq?ta/tq:0;if(confirm('Merge manually?\n'+srcs[0].name+'\nSources:\n'+srcs.map(i=>money(i.rate)+' x '+(+i.qty)+' = '+money(i.amt)).join('\n')+'\nResult: '+money(wr)+' x '+tq+' = '+money(ta)+'\nSource rows stay preserved in bill history.')){snap();(dd.manualMerges??={})[f]=1;note='Manually merged: '+srcs[0].name}return draw()}if(t.dataset.unmanualmerge!==undefined){snap();delete (S[s].manualMerges||{})[t.dataset.unmanualmerge];note='Kept separate (default)';return draw()}if(t.dataset.keepsep!==undefined){note='Kept separate (default)';return draw()}
-if(id=='layReset'){Object.assign(st,GOLDEN_ST);api('settings',st).catch(()=>{});note='Layout reset to the golden reference defaults.';return draw()}if(id=='laySave'){api('settings',st).catch(()=>{});note='Layout settings saved.';return draw()}if(id=='pdf'){if(finalizing)return draw();if(!serverOk){note='Connection lost \u2014 reconnect, then save the PDF. Your bill is unchanged.';return draw()}if(!d.p.bill){note='Enter the Bill No. first, then Save PDF.';return draw()}finalizing=true;note=UI.pdfGenerating;draw();try{if(!fontCache){try{fontCache=await GovClaimPdf.loadFonts()}catch(fe){console.warn('Font load failed; using built-in PDF font:',fe&&fe.message);fontCache=null}}const pdfInput={scheme:s,ward:w,merge,breakupPos:st.breakPos||'page',settings:{...st},data:d,R,wordsFn:words,isPh,isCn,isAn,isProc,ccConcept,fonts:fontCache,CR,manualMerges:d.manualMerges||{},mergedLists:authoritativeMerged(d,merge)};const pdfdoc=(s=='Railway'&&d.outputFormat=='hospital'&&GovClaimPdf.createHospitalPdf)?GovClaimPdf.createHospitalPdf(pdfInput):GovClaimPdf.createPdf(pdfInput);const fname=GovClaimPdf.suggestFilename(d.p);const res=await GovClaimPdf.savePdf(pdfdoc,fname);if(res.cancelled){finalizing=false;note=UI.pdfCancelled;return draw()}const bytes=new Uint8Array(pdfdoc.output('arraybuffer'));let bin='';for(let q=0;q<bytes.length;q+=0x8000)bin+=String.fromCharCode.apply(null,bytes.subarray(q,q+0x8000));await api('finalize-pdf',{scheme:s,bill:d.p.bill,name:d.p.name,ip:d.p.ip,ward:w,total,data:{...d,printSettings:{...st},mergeOn:merge},pdfLocation:res.filename?res.filename+' ('+(res.location||'selected folder')+')':'',pdfB64:btoa(bin),uploadHash:curUpload?curUpload.hash:''});finalizing=false;resetAfterFinalize(s);note='Bill saved successfully. A new bill is ready.'}catch(x){finalizing=false;console.warn('Save PDF failed:',x&&x.name,x&&x.message);note=UI.pdfFailed+' Your bill is unchanged \u2014 please retry.'}return draw()}
+if(id=='layReset'){Object.assign(st,GOLDEN_ST);api('settings',st).catch(()=>{});note='Layout reset to the golden reference defaults.';return draw()}if(id=='laySave'){api('settings',st).catch(()=>{});note='Layout settings saved.';return draw()}if(id=='pdf'){if(finalizing)return draw();if(!serverOk){note='Connection lost \u2014 reconnect, then save the PDF. Your bill is unchanged.';return draw()}if(!d.p.bill){note='Enter the Bill No. first, then Save PDF.';return draw()}finalizing=true;note=UI.pdfGenerating;draw();try{if(!fontCache){try{fontCache=await GovClaimPdf.loadFonts()}catch(fe){console.warn('Font load failed; using built-in PDF font:',fe&&fe.message);fontCache=null}}const hsP=(s=='Railway'&&d.outputFormat=='hospital')?hospSummary(d,w):null;const pdfInput={scheme:s,ward:w,merge,breakupPos:st.breakPos||'page',settings:{...st},data:d,R,wordsFn:words,isPh,isCn,isAn,isProc,ccConcept,fonts:fontCache,CR,hospClaims:hsP?{totalC:hsP.totalC,perItem:hsP.perItem,unresolved:(hsP.unresolved||[]).map(u=>u.uid)}:null,manualMerges:d.manualMerges||{},mergedLists:authoritativeMerged(d,merge)};const pdfdoc=(s=='Railway'&&d.outputFormat=='hospital'&&GovClaimPdf.createHospitalPdf)?GovClaimPdf.createHospitalPdf(pdfInput):GovClaimPdf.createPdf(pdfInput);const fname=GovClaimPdf.suggestFilename(d.p);const res=await GovClaimPdf.savePdf(pdfdoc,fname);if(res.cancelled){finalizing=false;note=UI.pdfCancelled;return draw()}const bytes=new Uint8Array(pdfdoc.output('arraybuffer'));let bin='';for(let q=0;q<bytes.length;q+=0x8000)bin+=String.fromCharCode.apply(null,bytes.subarray(q,q+0x8000));await api('finalize-pdf',{scheme:s,bill:d.p.bill,name:d.p.name,ip:d.p.ip,ward:w,total,data:{...d,printSettings:{...st},mergeOn:merge},pdfLocation:res.filename?res.filename+' ('+(res.location||'selected folder')+')':'',pdfB64:btoa(bin),uploadHash:curUpload?curUpload.hash:''});finalizing=false;resetAfterFinalize(s);note='Bill saved successfully. A new bill is ready.'}catch(x){finalizing=false;console.warn('Save PDF failed:',x&&x.name,x&&x.message);note=UI.pdfFailed+' Your bill is unchanged \u2014 please retry.'}return draw()}
 if(t.dataset.ragadd2!==undefined){const i=+t.dataset.ragadd2,h=ragHits[i];const q=s=>document.querySelector('.'+s+'-'+i);
 const code=(q('rg-code').value||'').trim().toUpperCase(),desc=q('rg-desc').value.trim(),rateTxt=q('rg-rate').value,rate=rateTxt===''?null:+rateTxt,qty=+q('rg-qty').value||1,rem=q('rg-rem').checked;
 if(!code){note='Enter a package code before adding.';return draw()}
