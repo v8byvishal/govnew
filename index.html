@@ -460,11 +460,22 @@ function parsePortalPaste(text,batchId){
   return {rows,rejected,batchId:batch};
 }
 /*PORTALPARSE_END*/
-function parse(pages){const it=[];let cur,dept='',deptCode='',head='',pp=0,pn=0,curSub='';const lines=[],sum={};
+function parse(pages){const it=[];let cur,dept='',deptCode='',head='',pp=0,pn=0,curSub='',bedMode=0,bedCols=null;const lines=[],sum={},sumLabel={},fin={},bed=[];
 for(const pg of pages){pn++;const rows=[];pg.filter(i=>i.h<20&&i.s.trim()).sort((a,b)=>b.y-a.y||a.x-b.x).forEach(i=>{let r=rows.at(-1);if(!r||r.y-i.y>3)rows.push(r={y:i.y,c:[]});r.c.push(i)});
 for(const r of rows){r.c.sort((a,b)=>a.x-b.x);const col=(a,b)=>r.c.filter(i=>i.x>=a&&i.x<b).map(i=>i.s).join('').trim(),t=r.c.map(i=>i.s).join(' ').replace(/\s+/g,' ');
-if(head.length<6000)head+=t+'\n';lines.push([pn,t]);if(t=='Patient Payable'){pp=1;cur=null;curSub='';continue}const sm=t.match(/^\d+\s+(\D.*?)\s*\(\s*(\d{6})\s*\)\s+([\d,]+\.\d\d)$/);if(sm){sum[sm[1]]=+sm[3].replace(/,/g,'');continue}
-const d=t.match(/^(\D.*?)\s*\(\s*(\d{6})\s*\)$/);if(d){dept=d[1];deptCode=d[2];cur=null;curSub='';continue}
+if(head.length<6000)head+=t+'\n';lines.push([pn,t]);if(t=='Patient Payable'){pp=1;cur=null;curSub='';continue}const tt=t.trim();
+    /* 2.8.0: Bed Details capture (presentation data only - bed rows are
+       NEVER claim items; Room Rent rows carry the charges). */
+    if(bedMode){const pm2=tt.match(/^Payer Payable Total\s*:\s*([\d,]+\.\d\d)/);if(pm2){fin.payerTotal=+pm2[1].replace(/,/g,'');bedMode=0;continue}
+      if(!bedCols){const fx5=r.c.find(i=>i.s.includes('From Date')),tx5=r.c.find(i=>i.s.includes('To Date')),dx5=r.c.find(i=>i.s.includes('Duration')),bx5=r.c.find(i=>i.s.includes('Bed No')),cx5=r.c.find(i=>i.s.includes('Bed Category'));if(fx5&&tx5&&dx5&&bx5&&cx5){bedCols=[fx5.x,tx5.x,dx5.x,bx5.x,cx5.x];continue}bedMode=0}
+      else{const s0=r.c[0];if(s0&&s0.x<bedCols[0]-8&&/^\d+$/.test(s0.s.trim())){const cr=(a,b)=>r.c.filter(i=>i.x>=a&&(b==null||i.x<b)).map(i=>i.s).join(' ').replace(/\s+/g,' ').trim();bed.push({sl:+s0.s.trim(),from:cr(bedCols[0]-4,bedCols[1]-2),to:cr(bedCols[1]-4,bedCols[2]-2),dur:cr(bedCols[2]-4,bedCols[3]-2),bed:cr(bedCols[3]-4,bedCols[4]-2),cat:cr(bedCols[4]-4,null)})}continue}}
+    if(tt=='Bed Details'){bedMode=1;bedCols=null;continue}
+    /* 2.8.0: page-2 financial captures (Authorization Amount, Deposit,
+       Tax Invoice) - source values preserved independently, first wins. */
+    if(fin.authAmt==null&&/^Authorization Amount\b/.test(tt)){const am=tt.match(/([\d,]+\.\d\d)\s*$/);if(am)fin.authAmt=+am[1].replace(/,/g,'')}
+    if(fin.deposit==null&&/^Deposit\b/.test(tt)&&r.c.length<=4){const am=tt.match(/([\d,]+\.\d\d)\s*$/);if(am)fin.deposit=+am[1].replace(/,/g,'')}
+    if(fin.taxInvAmt==null&&/^Tax Invoice\b/.test(tt)){const am=tt.match(/([\d,]+\.\d\d)\s*$/);if(am)fin.taxInvAmt=+am[1].replace(/,/g,'')}const sm=tt.match(/^\d+\s+(\D.*?)\s*\(\s*(\d{6})\s*\)\s+([\d,]+\.\d\d)$/);if(sm){const dn=sm[1].trim();sum[dn]=+sm[3].replace(/,/g,'');sumLabel[dn]=dn+'('+sm[2]+' )';continue}
+const d=tt.match(/^(\D.*?)\s*\(\s*(\d{6})\s*\)$/);if(d){dept=d[1].trim();deptCode=d[2];cur=null;curSub='';continue}
 if(/^(Name\s*:|Payer|SL\.|No$|Code\b|Page \d)/.test(t))continue;
 const[s0,s1]=r.c;if(s0.x<44&&/^[\d,]+$/.test(s0.s.trim())&&s1&&s1.x<75&&/^\d+$/.test(s1.s.trim())){const n=a=>parseFloat(a.replace(/,/g,''))||0;cur=null;if(dept){const discRaw=col(247,370).trim(),discM=discRaw.match(/^(\d+(?:\.\d{1,2})?)\s*%?$/);it.push(cur={dept,deptCode,subDept:curSub,serial:s0.s.trim(),pcode:s1.s.trim(),discPct:discM?+discM[1]:null,name:col(75,216),al:col(216,247),qty:n(col(370,455)),rate:n(col(455,505)),amt:n(col(515,700)),k:0,pp,pg:pn,src:t,raw:t})}}
 else if(!cur&&!col(0,75)&&/^[A-Za-z][A-Za-z &\-]{2,40}$/.test(col(75,216).trim())&&!/total|subtotal/i.test(t)&&!/\d/.test(t)){curSub=col(75,216).trim()}/* 2.6.1: standalone sub-department heading (e.g. Microbiology) preserved as section sub-structure, never glued into an item name */
@@ -501,7 +512,7 @@ const cutL=x=>String(x||'').split(/\s{2,}|\s+(?=(?:Age|Sex|UHID|IP Number|Bill N
 const capH=(re,fn)=>{const m=head.match(re);if(!m)return'';let x=cutL(m[1]);if(fn)x=fn(x);return /^NA$|^-$|^NIL$/i.test(x)?'':x};
 const gstinRaw=capH(/GSTIN\s*:?\s*([0-9A-Z]{15})/);
 const gstin=/^\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/.test(gstinRaw)?gstinRaw:'';
-return{sum,lines,items:it,p:{bill:g(/Bill No\s*:\s*(BPL[\w-]+|\S+-\d+)/),name:g(/Name\s*:\s*((?:Mr|Mrs|Ms|Master|Baby|Dr|Smt)\b\.?.*?)(?:\s+IP No|\n)/i),age:a?`${a[1]}Y/ ${a[2]}M`:'',sex:g(/Sex\s*:\s*(Male|Female)/),ip:g(/IP No\s*:\s*(\w*\d+)/),doa:dt('Admission'),dod:dt('Discharge'),date:dt('Discharge').slice(0,10),
+return{sum,sumLabel,bed,lines,items:it,p:{bill:g(/Bill No\s*:\s*(BPL[\w-]+|\S+-\d+)/),name:g(/Name\s*:\s*((?:Mr|Mrs|Ms|Master|Baby|Dr|Smt)\b\.?.*?)(?:\s+IP No|\n)/i),age:a?`${a[1]}Y/ ${a[2]}M`:'',sex:g(/Sex\s*:\s*(Male|Female)/),ip:g(/IP No\s*:\s*(\w*\d+)/),doa:dt('Admission'),dod:dt('Discharge'),date:dt('Discharge').slice(0,10),
 uhid:capH(/UHID\s*:?\s*\*?\s*([A-Za-z]{2,}\.[A-Za-z0-9]+)/),
 doctor:capH(/Doctor Name\s*:?\s*(Dr\.?\s+[^\n]{2,44})/,x=>x.replace(/\(\s*[A-Z ]+\)\s*$/,'').trim()),
 speciality:capH(/Speciality\s*:?\s*([A-Za-z][A-Za-z ]{2,32})/),
@@ -517,7 +528,7 @@ billTo:capH(/Bill To\(?\d*\)?\s*:\s*([^\n]{3,80})/),
 guardian:capH(/Guardian\s*Name\s*:?\s*([A-Za-z][A-Za-z .]{1,40})/),
 address:capH(/Address\s*:?\s*([^\n]{12,140})/,x=>x.split(/Cell No/)[0].trim()),
 billDateTime:capH(/Date Time\s*:*\s*(\d{1,2}-[A-Za-z]{3}-\d{4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:am|pm|AM|PM)?)?)/),
-gstin}}}
+gstin,authAmt:fin.authAmt==null?'':fin.authAmt,deposit:fin.deposit==null?'':fin.deposit,taxInvAmt:fin.taxInvAmt==null?'':fin.taxInvAmt,payerTotal:fin.payerTotal==null?'':fin.payerTotal}}}
 
 const UI={pdfGenerating:'Generating PDF…',pdfSaved:'PDF saved',pdfCancelled:'PDF save cancelled.',pdfFailed:'PDF generation failed. Please check the application logs.',backupCreating:'Creating backup…',backupCreated:'Backup created',restoreCreating:'Restoring…',restoreDone:'Restore complete. Saved bills refreshed.'};
 const APP_VERSION='2.7.0',W=['General','Semi Private','Private'],$=q=>document.querySelector(q),e=v=>String(v??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),money=v=>(+v||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -896,7 +907,7 @@ window.addEventListener('resize',()=>{if($('#paperPrev'))layoutPreview()});
 let hospSel=null,hospEditOpen=false,hospAddOpen=false,hospAddDept=null,hospHist=[],hospRedo=[],hospMergeDismissed={},hospPromptHidden=false,hospDraft=null,hospAddDraft=null,hospAddWarn='';
 function hospUid(i){if(!i._uid)i._uid='h'+Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-3);return i._uid}
 function hospOrigOf(i){return {dept:i.dept,deptCode:i.deptCode||'',serial:i.serial||'',pcode:i.pcode||'',name:i.name||'',srcName:i.srcName||i.name||'',al:i.al||'',qty:+i.qty||0,rate:+i.rate||0,amt:+i.amt||0,discPct:i.discPct==null?null:+i.discPct,code:i.code||'',codes:(i.codes||[]).slice(),hsn:i.hsn||'',pmis:i.pmis||'',pg:i.pg||null}}
-function hospEnsureMeta(d){d.hospKeepSeparate=d.hospKeepSeparate||{};for(const i of (d.items||[]).concat(d.ex||[])){hospUid(i);if(i.m&&!i.hospAdded)i.manuallyAdded=1;if(!i.origSrc)i.origSrc=hospOrigOf(i);if(!i.audit)i.audit=[]}return d}
+function hospEnsureMeta(d){d.hospKeepSeparate=d.hospKeepSeparate||{};d.sumLabel=d.sumLabel||{};d.bed=d.bed||[];for(const i of (d.items||[]).concat(d.ex||[])){hospUid(i);if(i.m&&!i.hospAdded)i.manuallyAdded=1;if(!i.origSrc)i.origSrc=hospOrigOf(i);if(!i.audit)i.audit=[]}return d}
 function hospFind(d,uid){return (d.items||[]).concat(d.ex||[]).find(i=>i._uid===uid)}
 function hospAudit(i,field,from,to){i.audit=i.audit||[];i.audit.push({field,from:from==null?null:from,to:to==null?null:to,at:new Date().toISOString()})}
 function hospSnapshot(d){return JSON.stringify({items:d.items||[],ex:d.ex||[],rows:d.rows||[],hospHidden:d.hospHidden||{},hospKeepSeparate:d.hospKeepSeparate||{}})}
@@ -1431,7 +1442,7 @@ async function openClaim(id,edit){const j=await api('claims/'+id);s=j.scheme;w=+
 const off=()=>{note='Connection interrupted \u2014 attempting to reconnect. Your bill is unchanged.';srvFail();draw()};
 function resetAfterFinalize(schemeSaved){S[schemeSaved]=blank();hist=[];found=[];dirty=false;curUpload=null;nav='new'}
 async function upload(f){const prevPortalBatches=(S[s].portalBatches||[]).slice(),prevPortalText=S[s].portalText||'',prevPortalRows=(s=='CGHS'?(S[s].rows||[]).filter(r=>r.portal):[]).map(r=>JSON.parse(JSON.stringify(r)));const d=S[s]=blank();hist=[];hospHist=[];hospRedo=[];hospSel=null;hospEditOpen=false;hospAddOpen=false;hospDraft=null;hospAddDraft=null;hospAddWarn='';hospAddDept=null;hospMergeDismissed={};hospPromptHidden=false;found=[];note='Reading PDF…';draw();try{pdfjsLib.GlobalWorkerOptions.workerSrc='pdf.worker.min.js';const buf=await f.arrayBuffer();let upHash='';try{const hb=await crypto.subtle.digest('SHA-256',buf);upHash=[...new Uint8Array(hb)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch{}curUpload={hash:upHash,name:f.name};if(upHash)api('uploads',{hash:upHash,filename:f.name,scheme:s}).catch(()=>{});doc=await pdfjsLib.getDocument({data:buf.slice(0)}).promise;const pages=[];for(let n=1;n<=doc.numPages;n++){pages.push((await(await doc.getPage(n)).getTextContent()).items.map(i=>({x:i.transform[4],y:i.transform[5],h:i.height,s:i.str})));if(n%10===0){note=`Reading PDF… ${n}/${doc.numPages} pages`;draw()}}
-const r=parse(pages);Object.assign(d,{p:r.p,sum:r.sum,lines:r.lines,items:r.items.filter(i=>!i.pp),pp:r.items.filter(i=>i.pp)});
+const r=parse(pages);Object.assign(d,{p:r.p,sum:r.sum,sumLabel:r.sumLabel||{},bed:r.bed||[],lines:r.lines,items:r.items.filter(i=>!i.pp),pp:r.items.filter(i=>i.pp)});
 {const ccSeen=new Set();let ccPrev='';
 for(const i of d.items){
 const cc=!isPh(i)&&!isCn(i)?ccConcept(i.srcName||i.name):null;
