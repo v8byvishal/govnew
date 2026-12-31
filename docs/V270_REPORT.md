@@ -98,5 +98,10 @@ outstanding; all Sahu reconciliation targets are covered by fixtures.
 | Railway_Hospital_Rate_Approved_Sample.pdf | 154,954 | `bca99482e9b7d847d30b2110841289e4d0642a5499517aa3cdba203fb97de1a3` |
 | Railway_Standard_Format_Sample.pdf | 58,778 | `2a19c047aeda63048678f486c013f4129222f559f0398e18239ba4775f14d491` |
 
-(Release EXE/ZIP hashes are recorded after the Windows CI build in the
-GitHub release assets and in a follow-up docs commit.)
+## Release assets (GitHub release v2.7.0)
+
+- `GovClaim Studio.exe`: 11,576,154 bytes, SHA-256 `8c7c410963b3b1c03be8e0638eee55410df963f9c19ece8f2d75ac93a5c32aa1`
+- `GovClaim-Studio-2.7.0-windows.zip`: 11,843,142 bytes, SHA-256 `d6b2267ac6cb0724b2894c19ae1ddbf405ed32113d874a14f5d2c817cd6b63fc`
+- Download: https://github.com/v8byvishal/govnew/releases/tag/v2.7.0
+- Windows CI: tag run 52968619437 and branch run 52968614902, both success
+  (packaged UI verified as v2.7.0 by the workflow).
