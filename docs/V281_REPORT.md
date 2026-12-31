@@ -86,4 +86,16 @@ always print (Age includes Sex only when present).
 - Sample: `docs/V281_SAMPLE/Railway_Hospital_2.8.1_Reconciliation_Targets_Sample.pdf`
   (9 pp, synthetic/anonymized; visually inspected p.1/p.2/pharmacy/Bed pages).
 
-Release hashes are recorded after the Windows CI build (see below).
+## Release (v2.8.1 published)
+Windows CI tag run `52980100125` and branch run `52980097321` both succeeded
+(packaged-EXE self-test, smoke test and lifecycle passed on the runner).
+GitHub Release `v2.8.1` assets:
+
+| Asset | Bytes | SHA-256 |
+| --- | --- | --- |
+| GovClaim-Studio-2.8.1-windows.zip | 11,853,879 | `cdf7d1d3ff12da6c59e3a42ab64b1befd957f1e8ed0ad74ea897bc14ccebe073` |
+| GovClaim.Studio.exe | 11,586,643 | `5a0a257bae5d6a971981d16f6e295916209214f4dd6f696ef1ea127c52a626b8` |
+| SHA256SUMS.txt | 356 | (in release; verify checksums there) |
+
+Note: the packaged EXE runtime on a real Windows desktop still benefits from
+user confirmation; verification above is CI evidence only.
