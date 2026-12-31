@@ -135,8 +135,8 @@ class Hospital250PdfTests(unittest.TestCase):
 
     def test_hospital_document_structure(self):
         hosp = pdf_text(self.sample / "Railway_Hospital_Original_Format_Sample.pdf")
-        for needle in ["In Patient Bill - Bill of Supply", "ROOM RENT", "CONSULTATION", "LABORATORY",
-                       "RADIOLOGY", "PROCEDURES", "IP PHARMACY", "CONSUMABLES",
+        for needle in ["In Patient Bill - Bill of Supply", "Room Rent", "Consultation", "Laboratory",
+                       "Radiology", "Procedures", "IP Pharmacy", "Consumables",
                        "LB068+LB075", "RI066+RI070", "Dept Total", "UHID250"]:
             self.assertIn(needle, hosp, needle)
         self.assertEqual(hosp.count("DRGU100"), 1)

@@ -157,13 +157,13 @@ if (!tA.includes('360.00') || !tA.includes('180.00')) { console.log('FAIL per-en
 if ((tA.split('ROZAVEL').length - 1) !== 2) { console.log('FAIL ROZAVEL must remain two rows'); process.exit(1); }
 /* 2.7.0 golden-master template probes */
 const flat = (t) => ' ' + t.replace(/\s+/g, ' ') + ' ';
-const need = ['In Patient Bill - Bill of Supply', 'Service Summary', 'Service Amount After Discount (Bill of Supply)',
+const need = ['In Patient Bill - Bill of Supply', 'Revised Bill - Rev 1', 'Service Amount After Discount (Bill of Supply)',
   'Net Payable', 'Amount in words', 'DRGU100', '8,368.20', 'Grand Total', 'Profile Breakup',
-  'Serum Ferritin', 'Edited Working Copy', '23ADEFS5580L1ZQ', 'ASHB.0000138360', 'Dr. JUSTIN THOMAS',
-  'NEUROLOGY', 'MICU', 'CREDIT', 'CENTRAL GOVERNMENT HEALTH SCHEME(CGHS)', 'Ward Name', '(HSN:', '(PMIS',
+  'Serum Ferritin', '23ADEFS5580L1ZQ', 'ASHB.0000138360', 'Dr. JUSTIN THOMAS',
+  'NEUROLOGY', 'MICU', 'CREDIT', 'CENTRAL GOVERNMENT HEALTH SCHEME(CGHS)', 'Ward Name', '( HSN:', '(PMIS',
   'Dept Sub Total', 'Dept Total', 'Reference Tariff', 'Service Name (Order No.)', 'Total Discount'];
 for (const ndl of need) if (!flat(tA).includes(ndl)) { console.log('FAIL golden-master text missing:', ndl); process.exit(1); }
-const banned = ['Final - Bill', 'Hospital Original Format', 'DISC %', 'PATIENT PAYABLE', 'Patient Payable'];
+const banned = ['Final - Bill', 'Hospital Original Format', 'DISC %', 'PATIENT PAYABLE', 'Patient Payable', 'Edited Working Copy', 'Alias Code'];
 for (const b of banned) if (flat(tA).includes(b)) { console.log('FAIL forbidden legacy/generic text present:', b); process.exit(1); }
 if (!flat(tB).includes('In Patient Bill - Bill of Supply')) { console.log('FAIL approved variant must also use golden-master layout'); process.exit(1); }
 console.log('Hospital270 PDF golden-master probes PASSED');

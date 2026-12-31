@@ -68,7 +68,7 @@ class TestV270GoldenMasterTemplate(unittest.TestCase):
     def test_golden_master_page_structure_markers(self):
         for needle in ("Service Summary", "Amount in words", "Profile Breakup",
                        "DRGU100", "Dept Sub Total", "Reference Tariff",
-                       "Service Amount After Discount (Bill of Supply)", "Edited Working Copy",
+                       "Service Amount After Discount (Bill of Supply)", "Revised Bill - Rev",
                        "Payment Details"):
             self.assertIn(needle, HOSPSEG, needle)
 
