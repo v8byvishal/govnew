@@ -5,7 +5,9 @@
  * rendered through createHospitalPdf and the printed Service Summary,
  * page-2 financial chain and end sections are asserted paise-exact:
  *   exact service sum 33,49,068.56 -> rounded Service Amount 33,49,069.00
- *   with a separate Rounding Off +0.44 memo row; Authorization Amount
+ *   with a separate Rounding Off +0.44 memo row; the Grand Total is the
+ *   same final amount (2.8.1: rounding applied exactly once, so the
+ *   end-of-bill total never re-adds the adjustment); Authorization Amount
  *   32,50,901.00 and captured Payer Payable Total 32,50,902.00 preserved
  *   independently (the source 1.00 discrepancy is never reconciled).
  * This verifies renderer arithmetic against the baseline targets; it is
@@ -121,7 +123,8 @@ chk(flat.includes('Authorization Amount(1) TEST PAYER 32,50,901.00'), 'Authoriza
 chk(rowAmt('To Pay') === '98,168.00', 'To Pay = Total Payable - Authorization');
 chk(rowAmt('To be Refunded') === '0.00', 'To be Refunded 0.00');
 chk(rowAmt('Net Payable') === '32,50,901.00', 'Net Payable follows Authorization');
-chk(flat.includes('Grand Total : 33,49,068.56'), 'Grand Total is the exact paise sum');
+chk(flat.includes('Grand Total : 33,49,069.00'), 'Grand Total equals the page-2 final (rounded gross less discount)');
+chk(!flat.includes('Grand Total : 33,49,068.56'), 'Grand Total does not re-add the +0.44 rounding adjustment');
 chk(flat.includes('Bed Details') && flat.includes('BED-A1'), 'Bed Details rows printed');
 chk(flat.includes('Payer Payable Total : 32,50,902.00'), 'Payer Payable Total preserved independently (+1.00 vs Authorization)');
 chk(flat.includes('Revised Bill - Rev 1'), 'Revised Bill - Rev 1 heading');

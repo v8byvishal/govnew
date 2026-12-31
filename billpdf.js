@@ -109,6 +109,36 @@
       pharmPct: normPct(pharmPct), consPct: normPct(consPct)
     };
   }
+  /* 2.8.1: single authoritative hospital financial summary. Rounding to
+   * whole rupees is applied EXACTLY ONCE here: final = rounded(exact
+   * gross) - discount. Exact gross, the rounding adjustment and the
+   * final claim amount are returned together so the Service Summary,
+   * Financial Summary, department totals, pharmacy discounted total,
+   * Grand Total, amount-in-words, the saved bill and the live preview
+   * all reconcile to the same paise. Source rows are never modified. */
+  function hospFinSummary(exactGrossC, discC) {
+    var exactC = Math.round(+exactGrossC || 0), dC = Math.round(+discC || 0);
+    var roundedGrossC = Math.round(exactC / 100) * 100;
+    var roundOffC = roundedGrossC - exactC;
+    var afterC = roundedGrossC - dC;
+    return { exactGrossC: exactC, roundedGrossC: roundedGrossC, roundOffC: roundOffC, discC: dC, afterC: afterC, finalC: afterC };
+  }
+  /* 2.8.1 display-only PMIS/PMIN normalization. The stored raw
+   * identifier is never altered: an existing PMIS prefix is printed
+   * once (repeated prefixes collapse), a bare all-digit PMIS value
+   * gains the prefix for display only, and PMIN (or any other prefix)
+   * is preserved exactly as stored. */
+  function pmisDispOf(v) {
+    var raw = String(v == null ? '' : v).replace(/\s+/g, '').replace(/^\(+/, '').replace(/\)+$/, '');
+    if (!raw) return '';
+    var m = raw.match(/^PMIN(.+)$/i);
+    if (m) return 'PMIN' + m[1];
+    while (/^PMISPMIS/i.test(raw)) raw = raw.slice(4);
+    m = raw.match(/^PMIS(.+)$/i);
+    if (m) return 'PMIS' + m[1];
+    if (/^\d+$/.test(raw)) return 'PMIS' + raw;
+    return raw;
+  }
   function railwayDiscDesc(rc) {
     if (rc.pharmPct === rc.consPct) return 'Discount ' + fmtPct(rc.pharmPct) + '% Applied';
     return 'Pharmacy Discount ' + fmtPct(rc.pharmPct) + '% | Consumables Discount ' + fmtPct(rc.consPct) + '%';
@@ -684,7 +714,7 @@
     border: true, borderW: 0.22,
     fonts: { title: 13, dept: 10.5, table: 8.2, small: 7.4 },
     spacing: { row: 1.06, section: 1 },
-    show: { barcode: true, cghs: true, doctor: true, start: true, end: true, order: true, hsn: true, pmis: true, bed: true },
+    show: { barcode: true, cghs: true, doctor: true, start: true, end: true, order: true, hsn: true, pmis: true, pmisDt: true, bed: true },
     deptOrder: null,
     deptHide: {}
   };
@@ -927,9 +957,15 @@
     });
     var grossC = deptOrder.reduce(function (n, dpt) { return n + deptTotalC[dpt]; }, 0) + leftoverC;
     var discC2 = grossC - totalC;
-    var roundedGrossC = Math.round(grossC / 100) * 100;
-    var roundOffC = roundedGrossC - grossC;
-    var afterC = roundedGrossC - discC2;
+    /* 2.8.1: one authoritative summary - hospSummary (index) may supply
+       fin via hospClaims; otherwise derive identically here. Rounding
+       is applied exactly once inside hospFinSummary. */
+    var finSum = (HC && HC.fin && HC.fin.finalC != null) ? HC.fin : hospFinSummary(grossC, discC2);
+    discC2 = finSum.discC;
+    var roundedGrossC = finSum.roundedGrossC;
+    var roundOffC = finSum.roundOffC;
+    var afterC = finSum.afterC;
+    var finalClaimC = finSum.finalC;
     var authAmtC = (p.authAmt !== '' && p.authAmt != null) ? Math.round((+p.authAmt || 0) * 100) : null;
     var depositC = (p.deposit !== '' && p.deposit != null) ? Math.round((+p.deposit || 0) * 100) : null;
     var taxInvC = (p.taxInvAmt !== '' && p.taxInvAmt != null) ? Math.round((+p.taxInvAmt || 0) * 100) : 0;
@@ -939,20 +975,44 @@
     var payerTotalC = (p.payerTotal !== '' && p.payerTotal != null) ? Math.round((+p.payerTotal || 0) * 100) : null;
     var lineStep = fSmall * 0.42 + 1.7;
     function boxRect(x, yTop, w, h) { doc.setDrawColor(0, 0, 0); doc.setLineWidth(0.2); doc.rect(x, yTop, w, h); }
-    function kv(label, value, x, yBase, labelW, valW) {
+    /* 2.8.1: optional fields print their label ONLY when a source value
+       exists (optEmpty). Values always wrap: within a safe minimum the
+       font shrinks first, then any still-overflowing token hard-wraps.
+       Patient information is never truncated; the returned line count
+       grows the surrounding box so alignment is kept. */
+    function kv(label, value, x, yBase, labelW, valW, optEmpty) {
+      var has = value != null && String(value).trim() !== '';
+      if (optEmpty && !has) return 0;
       doc.setFont(fontName, 'normal'); doc.setFontSize(fSmall);
       doc.text(label, x, yBase);
-      if (value) {
-        doc.setFont(fontName, 'bold');
-        var ls = doc.splitTextToSize(String(value), Math.max(12, valW));
-        ls.forEach(function (ln, li) { doc.text(ln, x + labelW, yBase + li * lineStep); });
-        return ls.length;
+      if (!has) return 1;
+      var txt = String(value), availW = Math.max(12, valW);
+      var minFs = Math.max(5.2, fSmall - 2.4), fs = fSmall, ls = null, ok = false;
+      while (fs >= minFs - 0.01) {
+        doc.setFont(fontName, 'bold'); doc.setFontSize(fs);
+        ls = doc.splitTextToSize(txt, availW);
+        ok = ls.every(function (ln) { return doc.getTextWidth(ln) <= availW + 0.6; });
+        if (ok && ls.length <= 4) break;
+        if (fs <= minFs + 0.01) break;
+        fs = Math.max(minFs, fs - 0.4);
       }
-      return 1;
+      var out = [];
+      (ls || [txt]).forEach(function (ln) {
+        var cur = ln;
+        while (cur.length > 1 && doc.getTextWidth(cur) > availW + 0.6) {
+          var k = cur.length;
+          while (k > 1 && doc.getTextWidth(cur.slice(0, k)) > availW + 0.6) k--;
+          out.push(cur.slice(0, k)); cur = cur.slice(k);
+        }
+        out.push(cur);
+      });
+      doc.setFont(fontName, 'bold'); doc.setFontSize(fs);
+      out.forEach(function (ln, li) { doc.text(ln, x + labelW, yBase + li * lineStep); });
+      return out.length;
     }
-    function kvPair(l1, v1, l2, v2, x, yBase, midX, wEnd) {
-      var n1 = kv(l1, v1, x, yBase, 30, midX - x - 32);
-      var n2 = kv(l2, v2, midX, yBase, 30, wEnd - midX - 32);
+    function kvPair(l1, v1, l2, v2, x, yBase, midX, wEnd, optEmpty) {
+      var n1 = kv(l1, v1, x, yBase, 30, midX - x - 32, optEmpty);
+      var n2 = kv(l2, v2, midX, yBase, 30, wEnd - midX - 32, optEmpty);
       return Math.max(n1, n2);
     }
     /* ---------- PAGE 1: Bill of Supply ---------- */
@@ -960,11 +1020,11 @@
     var stripH = 9.5 * secGap;
     boxRect(L, y, contentW, stripH);
     doc.setFont(fontName, 'normal'); doc.setFontSize(fSmall + 0.4); doc.setTextColor(0, 0, 0);
-    doc.text('GSTIN : ' + (p.gstin || ''), L + 2.5, y + stripH / 2 + (fSmall + 0.4) * 0.3528 * 0.35);
+    if (p.gstin) doc.text('GSTIN : ' + p.gstin, L + 2.5, y + stripH / 2 + (fSmall + 0.4) * 0.3528 * 0.35);
     doc.setFont(fontName, 'bold'); doc.setFontSize(fTitle);
     doc.text('In Patient Bill - Bill of Supply', pageW / 2, y + stripH / 2 + fTitle * 0.3528 * 0.35, { align: 'center' });
     doc.setFont(fontName, 'normal'); doc.setFontSize(fSmall + 0.4);
-    doc.text('Reference No : ' + (p.refNo || ''), Rr - 2.5, y + stripH / 2 + (fSmall + 0.4) * 0.3528 * 0.35, { align: 'right' });
+    if (p.refNo) doc.text('Reference No : ' + p.refNo, Rr - 2.5, y + stripH / 2 + (fSmall + 0.4) * 0.3528 * 0.35, { align: 'right' });
     y += stripH;
     doc.setFont(fontName, 'italic'); doc.setFontSize(Math.max(6.5, fSmall - 0.6));
     doc.text('Revised Bill - Rev ' + (input.revN || 1), Rr, y + 4.4 * secGap, { align: 'right' });
@@ -975,12 +1035,16 @@
     ly += kv('Bill To(1) :', p.billTo, L + 2.5, ly, 26, leftW - 30) * lineStep;
     ly += kv('Name :', p.name, L + 2.5, ly, 26, leftW - 30) * lineStep;
     var ageSexBase = ly;
-    kv('Age :', p.age, L + 2.5, ly, 16, 34);
-    kv('Sex :', p.sex, L + 52, ly, 16, leftW - 70);
-    ly += lineStep;
-    ly += kv('Guardian :', p.guardian, L + 2.5, ly, 26, leftW - 30) * lineStep;
-    ly += kv('Address :', p.address, L + 2.5, ly, 26, leftW - 30) * lineStep;
-    ly += kv('Pan Number :', p.pan, L + 2.5, ly, 26, leftW - 30) * lineStep;
+    var ageSexLines = 0;
+    if (p.age) ageSexLines = Math.max(ageSexLines, kv('Age :', p.age, L + 2.5, ly, 16, 34));
+    if (p.sex) ageSexLines = Math.max(ageSexLines, kv('Sex :', p.sex, L + 52, ly, 16, leftW - 70));
+    if (ageSexLines) ly += Math.max(1, ageSexLines) * lineStep;
+    ly += kv('Guardian :', p.guardian, L + 2.5, ly, 26, leftW - 30, true) * lineStep;
+    var addrVal = String(p.address || '');
+    if (p.cell && addrVal.indexOf(String(p.cell)) < 0) addrVal = addrVal ? (addrVal.replace(/,\s*$/, '') + ', Cell No:\u00A0' + p.cell) : '';
+    ly += kv('Address :', addrVal, L + 2.5, ly, 26, leftW - 30, true) * lineStep;
+    if (p.cell && !p.address) ly += kv('Cell No :', p.cell, L + 2.5, ly, 26, leftW - 30, true) * lineStep;
+    ly += kv('Pan Number :', p.pan, L + 2.5, ly, 26, leftW - 30, true) * lineStep;
     var leftBoxH = (ly - boxY) + 2.2;
     boxRect(L, boxY, leftW, leftBoxH);
     var idX = L + leftW + 3, idW = Rr - idX;
@@ -996,10 +1060,10 @@
     /* doctor block (left) + bill no block (right) */
     boxY = y; midX1 = L + contentW * 0.475;
     ly = boxY + lineStep;
-    ly += kv('Doctor Name :', p.doctor, L + 2.5, ly, 30, midX1 - L - 34) * lineStep;
-    ly += kv('Speciality :', p.speciality, L + 2.5, ly, 30, midX1 - L - 34) * lineStep;
-    ly += kv('Ward Name :', p.ward, L + 2.5, ly, 30, midX1 - L - 34) * lineStep;
-    ly += kv('Bed No :', p.bed, L + 2.5, ly, 30, midX1 - L - 34) * lineStep;
+    ly += kv('Doctor Name :', p.doctor, L + 2.5, ly, 30, midX1 - L - 34, true) * lineStep;
+    ly += kv('Speciality :', p.speciality, L + 2.5, ly, 30, midX1 - L - 34, true) * lineStep;
+    ly += kv('Ward Name :', p.ward, L + 2.5, ly, 30, midX1 - L - 34, true) * lineStep;
+    ly += kv('Bed No :', p.bed, L + 2.5, ly, 30, midX1 - L - 34, true) * lineStep;
     var midBoxH = (ly - boxY) + 2.2;
     boxRect(L, boxY, midX1 - L, midBoxH);
     var bNoX = midX1 + 3, bNoW = Rr - bNoX;
@@ -1010,18 +1074,21 @@
     var dtVal = String(p.billDateTime || ''), dtDate = dtVal, dtTime = '';
     var dtm = dtVal.match(/^(.*?)\s+(\d{1,2}:\d{2}(?::\d{2})?\s*(?:am|pm|AM|PM)?)$/);
     if (dtm) { dtDate = dtm[1]; dtTime = dtm[2]; }
-    if (dtTime) { kv('Date :', dtDate, bNoX + 2.5, iy, 15, 44); kv('Time :', dtTime, bNoX + 62, iy, 15, bNoW - 80); }
-    else kv('Date Time :', dtDate, bNoX + 2.5, iy, 24, bNoW - 29);
-    iy += lineStep;
+    /* 2.8.1: Date/Time prints ONLY when a source value exists */
+    if (String(dtDate).trim()) {
+      if (dtTime) { kv('Date :', dtDate, bNoX + 2.5, iy, 15, 44); kv('Time :', dtTime, bNoX + 62, iy, 15, bNoW - 80); }
+      else kv('Date Time :', dtDate, bNoX + 2.5, iy, 24, bNoW - 29);
+      iy += lineStep;
+    }
     boxRect(bNoX, boxY, bNoW, Math.max(midBoxH, iy - boxY + 2.2));
     y = boxY + Math.max(midBoxH, iy - boxY + 2.2) + 3.2 * secGap;
     /* bottom strip: billing type / authorization / dates / TPA / employer */
     boxY = y; ly = boxY + lineStep;
     var stripMid = L + contentW * 0.52;
-    ly += kvPair('Billing Type :', p.billingType, 'Authorization No:', p.authNo, L + 2.5, ly, stripMid, Rr - 2.5) * lineStep;
-    ly += kvPair('Admission Date :', p.doa, 'Discharge Date :', p.dod, L + 2.5, ly, stripMid, Rr - 2.5) * lineStep;
-    ly += kv('TPA/Corporate(1) :', p.tpa, L + 2.5, ly, 38, contentW - 44) * lineStep;
-    ly += kv('Employer Name:', p.employer, L + 2.5, ly, 38, contentW - 44) * lineStep;
+    ly += kvPair('Billing Type :', p.billingType, 'Authorization No:', p.authNo, L + 2.5, ly, stripMid, Rr - 2.5, true) * lineStep;
+    ly += kvPair('Admission Date :', p.doa, 'Discharge Date :', p.dod, L + 2.5, ly, stripMid, Rr - 2.5, true) * lineStep;
+    ly += kv('TPA/Corporate(1) :', p.tpa, L + 2.5, ly, 38, contentW - 44, true) * lineStep;
+    ly += kv('Employer Name:', p.employer, L + 2.5, ly, 38, contentW - 44, true) * lineStep;
     boxRect(L, boxY, contentW, (ly - boxY) + 2.2);
     y = ly + 2.2 + 4 * secGap;
     /* Service Summary */
@@ -1174,14 +1241,30 @@
       return doc.lastAutoTable.finalY;
     }
     function pharmacyTable(list, startY) {
-      var head = ['SL. No.', 'Item Code', 'Particulars / Item Name', 'Qty', 'Rate (\u20B9)', 'Dis (%)', 'Amount(\u20B9)'];
-      var fixedW = [11, 22, 76, 13, 22, 13, 30];
+      /* 2.8.1: source Date/Time (when imported) renders in Date/Time
+         columns between Particulars and Qty - their relative position
+         in the hospital bill. When no entry in the section carries a
+         source date/time the columns are omitted entirely; values are
+         never fabricated. Merged rows fall back to the first source
+         record that carries the value (all sources stay in audit). */
+      var srcOf = function (i, fld) {
+        if (i[fld]) return i[fld];
+        var srcs = i.sources || i.mergedSources || [];
+        for (var q3 = 0; q3 < srcs.length; q3++) if (srcs[q3][fld]) return srcs[q3][fld];
+        return '';
+      };
+      var hasDt = FMT.show.pmisDt !== false && list.some(function (i) { return srcOf(i, 'pharmDt') || srcOf(i, 'pharmTm'); });
+      var head = ['SL. No.', 'Item Code', 'Particulars / Item Name'];
+      var fixedW = [11, 22, 76];
+      if (hasDt) { head.push('Date', 'Time'); fixedW.push(21, 17); fixedW[2] = 44; }
+      head.push('Qty', 'Rate (\u20B9)', 'Dis (%)', 'Amount(\u20B9)');
+      fixedW.push(13, 22, 13, 30);
       var wTot2 = fixedW.reduce(function (a, b) { return a + b; }, 0), wAvail2 = contentW;
       if (wTot2 !== wAvail2) fixedW = fixedW.map(function (wv) { return wv * wAvail2 / wTot2; });
-      var styles = {};
-      fixedW.forEach(function (wv, ci2) { styles[ci2] = { cellWidth: wv, halign: (ci2 >= 3) ? 'right' : 'left' }; });
+      var styles = {}, lastCi = fixedW.length - 1;
+      fixedW.forEach(function (wv, ci2) { styles[ci2] = { cellWidth: wv, halign: (ci2 >= lastCi - 3) ? 'right' : 'left' }; });
       styles[0] = { cellWidth: fixedW[0], halign: 'right' };
-      styles[6] = { cellWidth: fixedW[6], halign: 'right', fontStyle: 'bold' };
+      styles[lastCi] = { cellWidth: fixedW[lastCi], halign: 'right', fontStyle: 'bold' };
       var body = [], prevSub = null, groupC = 0;
       function flushGroup() {
         if (prevSub !== null) body.push(subtotalRow('Dept Sub Total :', groupC, head.length));
@@ -1196,11 +1279,19 @@
         var pcodes = (i.pcodes && i.pcodes.length) ? i.pcodes : (i.pcode ? [i.pcode] : []);
         var hsns = (i.hsns && i.hsns.length) ? i.hsns : (i.hsn ? [i.hsn] : []);
         var pmiss = (i.pmisList && i.pmisList.length) ? i.pmisList : (i.pmis ? [i.pmis] : []);
+        var pmins = (i.pminList && i.pminList.length) ? i.pminList : (i.pmin ? [i.pmin] : []);
         var desc = nameDisp(i);
         if (FMT.show.hsn && hsns.length) desc += ' ( HSN:' + hsns.join(', ') + ' )';
-        if (FMT.show.pmis) pmiss.forEach(function (pm) { desc += '\n(PMIS' + pm + ' )'; });
-        body.push([String(i.serial || (idx + 1)), pcodes.join(', '), desc,
-          qtyFmt(i.qty), money(dispRate(i)), i.discPct == null ? '0' : String(+i.discPct), amtDisp(i)]);
+        /* 2.8.1: PMIS prints with exactly one prefix (display-only);
+           PMIN/other raw prefixes are preserved untouched. */
+        if (FMT.show.pmis) {
+          pmiss.forEach(function (pm) { var dv = pmisDispOf(pm); if (dv) desc += '\n(' + dv + ' )'; });
+          pmins.forEach(function (pn) { var dv = pmisDispOf(pn); if (dv) desc += '\n(' + dv + ' )'; });
+        }
+        var row = [String(i.serial || (idx + 1)), pcodes.join(', '), desc];
+        if (hasDt) row.push(String(srcOf(i, 'pharmDt') || ''), String(srcOf(i, 'pharmTm') || ''));
+        row.push(qtyFmt(i.qty), money(dispRate(i)), i.discPct == null ? '0' : String(+i.discPct), amtDisp(i));
+        body.push(row);
       });
       flushGroup();
       body.push(subtotalRow('Dept Total :', list.reduce(function (n, i) { return n + claimCOf(i); }, 0), head.length));
@@ -1285,7 +1376,7 @@
     }
     ensureSpace(16);
     doc.setFont(fontName, 'bold'); doc.setFontSize(fDept); doc.setTextColor(0, 0, 0);
-    doc.text('Grand Total :  ' + moneyC(totalC), Rr, y + 4, { align: 'right' });
+    doc.text('Grand Total :  ' + moneyC(finalClaimC), Rr, y + 4, { align: 'right' });
     y += 8 * secGap;
     /* ---------- Bed Details + Payer Payable Total ---------- */
     if (FMT.show.bed && d.bed && d.bed.length) {
@@ -1306,7 +1397,7 @@
       y = doc.lastAutoTable.finalY + 6 * secGap;
       doc.setFont(fontName, 'bold'); doc.setFontSize(fDept);
       doc.text('Payer Payable Total :', Rr - 38, y + 4, { align: 'right' });
-      doc.text(moneyC(((input.revN || 1) > 1 || payerTotalC == null) ? totalC : payerTotalC), Rr, y + 4, { align: 'right' });
+      doc.text(moneyC(((input.revN || 1) > 1 || payerTotalC == null) ? finalClaimC : payerTotalC), Rr, y + 4, { align: 'right' });
       y += 8 * secGap;
     }
     /* ---------- Profile Breakup annexure ---------- */
@@ -1360,5 +1451,5 @@
     return doc;
   }
 
-  return { createPdf: createPdf, createHospitalPdf: createHospitalPdf, layoutFor: layoutFor, HOSP_FMT_DEFAULTS: HOSP_FMT_DEFAULTS, resolveHospFmt: resolveHospFmt, _railwayPharmCents: railwayPharmCents, _railwayCombinedCents: railwayCombinedCents, _railwayDiscDesc: railwayDiscDesc, suggestFilename: suggestFilename, savePdf: savePdf, loadFonts: loadFonts, _money: money, _groupedMerge: groupedMerge, _cents: cents };
+  return { createPdf: createPdf, createHospitalPdf: createHospitalPdf, layoutFor: layoutFor, HOSP_FMT_DEFAULTS: HOSP_FMT_DEFAULTS, resolveHospFmt: resolveHospFmt, _railwayPharmCents: railwayPharmCents, _railwayCombinedCents: railwayCombinedCents, _railwayDiscDesc: railwayDiscDesc, suggestFilename: suggestFilename, savePdf: savePdf, loadFonts: loadFonts, _hospFinSummary: hospFinSummary, _pmisDispOf: pmisDispOf, _money: money, _groupedMerge: groupedMerge, _cents: cents };
 });

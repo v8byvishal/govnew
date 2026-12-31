@@ -30,7 +30,7 @@ from govclaim_rag import Rag
 import base64 as _base64
 import bill_register as _register
 
-VERSION = "2.8.0"
+VERSION = "2.8.1"
 WORKBOOK_NAMES = ["Cghs_Rate_GENERAL_WARD.xlsx", "CGHS_SEMI_PRIVATE_WARD.xlsx",
                   "CGHS_PRIVATE_WARD.xlsx"]
 MAX_BODY = 64 * 1024 * 1024  # 64 MB hard cap for uploads

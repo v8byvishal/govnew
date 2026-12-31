@@ -498,10 +498,21 @@ const dm=/(Dr\.?\s+[A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+){0,3})\s*\(\s*([A-Z][A-Z ]
 if(dm&&!/\d/.test(dm[1])){i.doc=dm[1].replace(/\s+/g,' ').trim();if(dm[2])i.docSpl=dm[2].replace(/\s+/g,' ').trim()}
 const dts=(i.raw||'').match(/\d{1,2}-[A-Za-z]{3,9}-\d{4}/g)||[];
 if(dts[0])i.d1=dts[0];if(dts[1])i.d2=dts[1];
-const pmM=/PMIS[0-9A-Za-z-]*/i.exec(rawAll);if(pmM)i.pmis=pmM[0].toUpperCase();
+/* 2.8.1 pharmacy Date/Time: hospital pharmacy sections print a
+   dispensing date (dd/mm/yyyy or dd-Mon-yyyy) and time per entry.
+   Captured verbatim from the source row text when present; absent
+   values stay absent (never fabricated). */
+if(/pharmacy|consumable/i.test(i.dept||'')){
+const pdt=(i.raw||'').match(/\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4}|\d{1,2}-[A-Za-z]{3,9}-\d{4}/g)||[];
+const ptm=(i.raw||'').match(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g)||[];
+if(pdt[0])i.pharmDt=pdt[0];
+if(ptm[0])i.pharmTm=ptm[0];
+if(i.pharmDt&&!i.d1)i.d1=i.pharmDt;}
+const pmM=/PMIS(?:PMIS)*[0-9A-Za-z-]*/i.exec(rawAll);if(pmM&&pmM[0].length>4)i.pmis=pmM[0].toUpperCase();
+const pnM=/PMIN[0-9A-Za-z-]*/i.exec(rawAll);if(pnM&&pnM[0].length>4)i.pmin=pnM[0].toUpperCase();
 const hsM=/HSN[^0-9]{0,4}(\d{6,8})/i.exec(rawAll);if(hsM)i.hsn=hsM[1];else if(/^\d{6,8}$/.test((i.al||'').trim()))i.hsn=(i.al||'').trim();
 if(i.discPct==null)delete i.discPct;delete i.raw}
-i.name=i.name.replace(/\(\s*HSN.*$|\(\s*PMIS.*$/,'').replace(/\bHSN\s*:?\s*\d{6,8}\b/g,'').replace(/\bPMIS[0-9A-Za-z-]*/gi,'').replace(/[\s|\-–—:]+$/,'').replace(/\s+/g,' ').trim();i.srcName=i.name;
+i.name=i.name.replace(/\(\s*HSN.*$|\(\s*PMIS.*$|\(\s*PMIN.*$/,'').replace(/\bHSN\s*:?\s*\d{6,8}\b/g,'').replace(/\bPMIS[0-9A-Za-z-]*/gi,'').replace(/\bPMIN[0-9A-Za-z-]*/gi,'').replace(/[\s|\-–—:]+$/,'').replace(/\s+/g,' ').trim();i.srcName=i.name;
 const found=extractPackageCodes((i.al||'')+' '+(i.name||''));
 i.codes=found.map(f=>f.code);
 i.code=i.codes[0]||'';
@@ -519,7 +530,7 @@ uhid:capH(/UHID\s*:?\s*\*?\s*([A-Za-z]{2,}\.[A-Za-z0-9]+)/),
 doctor:capH(/Doctor Name\s*:?\s*(Dr\.?\s+[^\n]{2,44})/,x=>x.replace(/\(\s*[A-Z ]+\)\s*$/,'').trim()),
 speciality:capH(/Speciality\s*:?\s*([A-Za-z][A-Za-z ]{2,32})/),
 ward:capH(/Ward Name\s*:?\s*([A-Za-z0-9][^\n]{0,44})/),
-bed:capH(/Bed No\s*:?\s*([A-Za-z0-9][A-Za-z0-9()\-]{0,18})/),
+bed:capH(/Bed No\s*:?\s*([A-Za-z0-9][^\n]{0,79})/,x=>x.split(/\s+(?:Date|Time)\s*:/)[0].trim()),
 billingType:capH(/Billing Type\s*:?\s*(CREDIT|CASH|INSURANCE|CORPORATE)/i,x=>x.toUpperCase()),
 tpa:capH(/TPA\/Corporate\(?\d*\)?\s*:\s*([^\n]{3,90})/),
 employer:capH(/Employer Name\s*:\s*([^\n]{3,80})/),
@@ -529,11 +540,12 @@ pan:capH(/Pan Number\s*:\s*([A-Z]{5}\d{4}[A-Z])/i,x=>x.toUpperCase()),
 billTo:capH(/Bill To\(?\d*\)?\s*:\s*([^\n]{3,80})/),
 guardian:capH(/Guardian\s*Name\s*:?\s*([A-Za-z][A-Za-z .]{1,40})/),
 address:capH(/Address\s*:?\s*([^\n]{12,140})/,x=>x.split(/Cell No/)[0].trim()),
+cell:capH(/Cell No\s*:?\s*(\+?\d[\d\- ]{5,19}\d)/),
 billDateTime:capH(/Date Time\s*:*\s*(\d{1,2}-[A-Za-z]{3}-\d{4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:am|pm|AM|PM)?)?)/),
 gstin,authAmt:fin.authAmt==null?'':fin.authAmt,deposit:fin.deposit==null?'':fin.deposit,taxInvAmt:fin.taxInvAmt==null?'':fin.taxInvAmt,payerTotal:fin.payerTotal==null?'':fin.payerTotal,taxNote:fin.taxNote?1:'',hospName:fin.hospName||''}}}
 
 const UI={pdfGenerating:'Generating PDF…',pdfSaved:'PDF saved',pdfCancelled:'PDF save cancelled.',pdfFailed:'PDF generation failed. Please check the application logs.',backupCreating:'Creating backup…',backupCreated:'Backup created',restoreCreating:'Restoring…',restoreDone:'Restore complete. Saved bills refreshed.'};
-const APP_VERSION='2.8.0',W=['General','Semi Private','Private'],$=q=>document.querySelector(q),e=v=>String(v??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),money=v=>(+v||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const APP_VERSION='2.8.1',W=['General','Semi Private','Private'],$=q=>document.querySelector(q),e=v=>String(v??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),money=v=>(+v||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const blank=()=>({p:{},rows:[],items:[],pp:[],ex:[],sum:{},lines:[],off:{},del:[],pe:{},hr:{},auto:true,manualMerges:{},docId:'',outputFormat:'standard',hospHidden:{},pharmDisc:10,consDisc:10,portalText:'',portalBatches:[],recon:[]});
 let S={CGHS:blank(),Railway:blank()},s='CGHS',w=0,pan='',merge=false,note='',doc,hist=[],found=[],saved=[],total=0,st={top:44.2,right:11,bottom:69,left:12,paper:'A4',orient:'portrait',font:11,annex:1,hl:0,breakPos:'page'};
 let ragHits=[],ragQuery='',sysInfo=null,backups=[],fontCache=null,CR={},deletedSaved=[],savedTab='CGHS',savedQuery='',savedTotal=0,savedFilters={from:'',to:'',min:'',max:''},finalizing=false,serverOk=false,srvState='starting',srvFails=0,curUpload=null,statsInfo=null,revView='',revScheme='',revBill='',revRows=[],revHistory=[],customCodes=[],customQuery='',customForm={},codeReport=null,codeCheck={},ownerInfo=null,adminToken='',dirty=false;
@@ -650,13 +662,14 @@ function mergePharmList(L,isPharm,man){man=man||{};const cents=v=>Math.round((+v
 const m={},order=[];
 L.forEach(src=>{const full=fullKeyG(src.name),hsnK=String(src.hsn||'').trim();
 const k=man[full]?full:full+'|'+cents(src.rate)+'|'+hsnK;
-let o=m[k];if(!o){o=m[k]={...src,qtyU:0,amtC:0,c:0,sources:[],rateCents:new Set(),pcodes:[],hsns:[],pmisList:[],serials:[],discPcts:[]};order.push(o)}
-o.sources.push({serial:src.serial||'',pcode:src.pcode||'',name:src.name,qty:+src.qty||0,rate:+src.rate||0,amt:+src.amt||0,hsn:src.hsn||'',pmis:src.pmis||'',discPct:src.discPct==null?null:src.discPct,pg:src.pg||''});
+let o=m[k];if(!o){o=m[k]={...src,qtyU:0,amtC:0,c:0,sources:[],rateCents:new Set(),pcodes:[],hsns:[],pmisList:[],pminList:[],serials:[],discPcts:[]};order.push(o)}
+o.sources.push({serial:src.serial||'',pcode:src.pcode||'',name:src.name,qty:+src.qty||0,rate:+src.rate||0,amt:+src.amt||0,hsn:src.hsn||'',pmis:src.pmis||'',pmin:src.pmin||'',pharmDt:src.pharmDt||'',pharmTm:src.pharmTm||'',d1:src.d1||'',d2:src.d2||'',discPct:src.discPct==null?null:src.discPct,pg:src.pg||''});
 o.qtyU+=qtyU(src.qty);o.amtC+=cents(src.amt);o.c++;o.rateCents.add(srcRateCents(src));
 const pushU=(arr,v)=>{if(v!=null&&v!==''&&!arr.includes(v))arr.push(v)};
-pushU(o.pcodes,src.pcode);pushU(o.hsns,src.hsn);pushU(o.pmisList,src.pmis);pushU(o.serials,src.serial);if(src.discPct!=null)pushU(o.discPcts,+src.discPct);});
+pushU(o.pcodes,src.pcode);pushU(o.hsns,src.hsn);pushU(o.pmisList,src.pmis);pushU(o.pminList,src.pmin);pushU(o.serials,src.serial);if(src.discPct!=null)pushU(o.discPcts,+src.discPct);});
 return order.map(o=>({...o,qty:o.qtyU/1e6,amt:o.amtC/100,rate:o.qtyU?o.amtC*10000/o.qtyU:0,diffRates:o.rateCents.size>1,manualMerged:!!man[fullKeyG(o.name)]}))}
-function identLineOf(i){const hs=(i.hsns&&i.hsns.length)?i.hsns:(i.hsn?[i.hsn]:[]),pm=(i.pmisList&&i.pmisList.length)?i.pmisList:(i.pmis?[i.pmis]:[]),parts=[];if(hs.length)parts.push('HSN: '+hs.join(', '));if(pm.length)parts.push('PMIS: '+pm.join(', '));return parts.join(' | ')}
+function pmisDispOf(v){const raw=String(v==null?'':v).replace(/\s+/g,'').replace(/^\(+/,'').replace(/\)+$/,'');if(!raw)return'';let m=raw.match(/^PMIN(.+)$/i);if(m)return'PMIN'+m[1];let r=raw;while(/^PMISPMIS/i.test(r))r=r.slice(4);m=r.match(/^PMIS(.+)$/i);if(m)return'PMIS'+m[1];return/^\d+$/.test(r)?'PMIS'+r:r}
+function identLineOf(i){const hs=(i.hsns&&i.hsns.length)?i.hsns:(i.hsn?[i.hsn]:[]),pm=(i.pmisList&&i.pmisList.length)?i.pmisList:(i.pmis?[i.pmis]:[]),pn=(i.pminList&&i.pminList.length)?i.pminList:(i.pmin?[i.pmin]:[]),parts=[];if(hs.length)parts.push('HSN: '+hs.join(', '));if(pm.length)parts.push(pm.map(pmisDispOf).join(', '));if(pn.length)parts.push(pn.map(pmisDispOf).join(', '));if(i.pharmDt||i.pharmTm)parts.push(([i.pharmDt,i.pharmTm].filter(Boolean)).join(' '));return parts.join(' | ')}
 function authoritativeMerged(d,useMerge){const all=(d.items||[]).concat(d.ex||[]),man=d.manualMerges||{};const ph=all.filter(isPh),cn=all.filter(isCn);return{pharm:useMerge?mergePharmList(ph,true,man):ph.slice(),cons:useMerge?mergePharmList(cn,false,man):cn.slice()}}
 function annexTbl(t,L,c,raw,opts){opts=opts||{};const n=L.length,isPharm=/pharmacy/i.test(t),isCons=/consumable/i.test(t),d=S[s],man=d.manualMerges||{};
 const cents=v=>Math.round((+v||0)*100),qtyU=v=>Math.round((+v||0)*1e6),srcRateCents=i=>{const q=qtyU(i.qty);return q?Math.round(cents(i.amt)*1e6/q):cents(i.rate)};
@@ -908,13 +921,13 @@ window.addEventListener('resize',()=>{if($('#paperPrev'))layoutPreview()});
  * fields, so CGHS behaviour is unchanged. */
 let hospSel=null,hospEditOpen=false,hospAddOpen=false,hospAddDept=null,hospHist=[],hospRedo=[],hospMergeDismissed={},hospPromptHidden=false,hospDraft=null,hospAddDraft=null,hospAddWarn='';
 function hospUid(i){if(!i._uid)i._uid='h'+Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-3);return i._uid}
-function hospOrigOf(i){return {dept:i.dept,deptCode:i.deptCode||'',serial:i.serial||'',pcode:i.pcode||'',name:i.name||'',srcName:i.srcName||i.name||'',al:i.al||'',qty:+i.qty||0,rate:+i.rate||0,amt:+i.amt||0,discPct:i.discPct==null?null:+i.discPct,code:i.code||'',codes:(i.codes||[]).slice(),hsn:i.hsn||'',pmis:i.pmis||'',pg:i.pg||null}}
-function hospEnsureMeta(d){d.hospKeepSeparate=d.hospKeepSeparate||{};d.sumLabel=d.sumLabel||{};d.bed=d.bed||[];for(const i of (d.items||[]).concat(d.ex||[])){hospUid(i);if(i.m&&!i.hospAdded)i.manuallyAdded=1;if(!i.origSrc)i.origSrc=hospOrigOf(i);if(!i.audit)i.audit=[]}return d}
+function hospOrigOf(i){return {dept:i.dept,deptCode:i.deptCode||'',serial:i.serial||'',pcode:i.pcode||'',name:i.name||'',srcName:i.srcName||i.name||'',al:i.al||'',qty:+i.qty||0,rate:+i.rate||0,amt:+i.amt||0,discPct:i.discPct==null?null:+i.discPct,code:i.code||'',codes:(i.codes||[]).slice(),hsn:i.hsn||'',pmis:i.pmis||'',pmin:i.pmin||'',pharmDt:i.pharmDt||'',pharmTm:i.pharmTm||'',d1:i.d1||'',d2:i.d2||'',pg:i.pg||null}}
+function hospEnsureMeta(d){d.hospKeepSeparate=d.hospKeepSeparate||{};d.sumLabel=d.sumLabel||{};d.bed=d.bed||[];d.finAudit=d.finAudit||[];for(const i of (d.items||[]).concat(d.ex||[])){hospUid(i);if(i.m&&!i.hospAdded)i.manuallyAdded=1;if(!i.origSrc)i.origSrc=hospOrigOf(i);if(!i.audit)i.audit=[]}return d}
 let hospFmtOpen=false,hospFmtDraft=null,hospFmtDraftFor=null,hospFmtTimer=null,hospFmtUrl=null;
 function hospFmtClone(o){return JSON.parse(JSON.stringify(o))}
 function hospFmtState(d){if(!hospFmtDraft||hospFmtDraftFor!==d){hospFmtDraft=window.GovClaimPdf.resolveHospFmt(d.hospFmt||null);hospFmtDraftFor=d}return hospFmtDraft}
 function hospFmtDeptList(d,dr){const order=[],seen={};for(const i of (d.items||[]).concat((d.ex||[]).filter(x=>x.hospAdded))){if(!seen[i.dept]){seen[i.dept]=1;order.push(i.dept)}}if(dr&&Array.isArray(dr.deptOrder)&&dr.deptOrder.length){const out=[],sd={};for(const dn of dr.deptOrder){if(seen[dn]&&!sd[dn]){out.push(dn);sd[dn]=1}}for(const dn of order)if(!sd[dn])out.push(dn);return out}return order}
-function hospPdfInputFull(schemeVal,wardVal,dataObj,fmtObj,revNVal,settingsObj,mergeVal){const isHosp=(schemeVal=='Railway'&&dataObj&&dataObj.outputFormat=='hospital');let hs=null;if(isHosp){hospEnsureMeta(dataObj);hs=hospSummary(dataObj,wardVal)}return{scheme:schemeVal,ward:wardVal,merge:mergeVal,breakupPos:(settingsObj&&settingsObj.breakPos)||'page',settings:{...(settingsObj||{})},data:dataObj,R,wordsFn:words,revN:revNVal||1,fmt:fmtObj||null,isPh,isCn,isAn,isProc,ccConcept,fonts:fontCache,CR,hospClaims:hs?{totalC:hs.totalC,perItem:hs.perItem,unresolved:(hs.unresolved||[]).map(u=>u.uid)}:null,manualMerges:(dataObj&&dataObj.manualMerges)||{},mergedLists:authoritativeMerged(dataObj||{},mergeVal)}}
+function hospPdfInputFull(schemeVal,wardVal,dataObj,fmtObj,revNVal,settingsObj,mergeVal){const isHosp=(schemeVal=='Railway'&&dataObj&&dataObj.outputFormat=='hospital');let hs=null;if(isHosp){hospEnsureMeta(dataObj);hs=hospSummary(dataObj,wardVal)}return{scheme:schemeVal,ward:wardVal,merge:mergeVal,breakupPos:(settingsObj&&settingsObj.breakPos)||'page',settings:{...(settingsObj||{})},data:dataObj,R,wordsFn:words,revN:revNVal||1,fmt:fmtObj||null,isPh,isCn,isAn,isProc,ccConcept,fonts:fontCache,CR,hospClaims:hs?{totalC:hs.totalC,fin:hs.fin||null,perItem:hs.perItem,unresolved:(hs.unresolved||[]).map(u=>u.uid)}:null,manualMerges:(dataObj&&dataObj.manualMerges)||{},mergedLists:authoritativeMerged(dataObj||{},mergeVal)}}
 function hospFmtSchedulePreview(){if(hospFmtTimer)clearTimeout(hospFmtTimer);hospFmtTimer=setTimeout(()=>{hospFmtRefreshPreview()},350)}
 async function hospFmtRefreshPreview(){const host=document.getElementById('hospFmtFrame');if(!host)return;const d=S[s];if(!d||d.outputFormat!='hospital'||typeof window=='undefined'||!window.GovClaimPdf||!GovClaimPdf.createHospitalPdf)return;try{if(!fontCache){try{fontCache=await GovClaimPdf.loadFonts()}catch(fe){fontCache=null}}const input=hospPdfInputFull(s,w,d,hospFmtClone(hospFmtState(d)),(+(d.rev||0)+1),{...st},merge);const doc2=GovClaimPdf.createHospitalPdf(input);const url=URL.createObjectURL(doc2.output('blob'));if(hospFmtUrl)URL.revokeObjectURL(hospFmtUrl);hospFmtUrl=url;host.src=url}catch(err){console.warn('Hospital format preview failed:',err&&err.message)}}
 function hospFmtPanelHtml(d,order,ro){
@@ -930,7 +943,7 @@ function hospFmtPanelHtml(d,order,ro){
   h+=`<h4>Border</h4>`+chk('Show page border','border',dr.border)+numIn('Width','borderW',dr.borderW,'0.02',0,1.2);
   h+=`<h4>Fonts (pt)</h4>`+numIn('Title','fonts.title',dr.fonts.title,'0.1',6,24)+numIn('Department','fonts.dept',dr.fonts.dept,'0.1',6,24)+numIn('Table','fonts.table',dr.fonts.table,'0.1',6,24)+numIn('Identifier','fonts.small',dr.fonts.small,'0.1',6,24);
   h+=`<h4>Spacing</h4>`+numIn('Row / line','spacing.row',dr.spacing.row,'0.02',0.7,1.8)+numIn('Section','spacing.section',dr.spacing.section,'0.05',0.5,2);
-  h+=`<h4>Display</h4>`+chk('Barcodes (UHID / IP / Bill No)','show.barcode',dr.show.barcode)+chk('CGHS code (second line)','show.cghs',dr.show.cghs)+chk('Doctor','show.doctor',dr.show.doctor)+chk('Start Date','show.start',dr.show.start)+chk('End Date','show.end',dr.show.end)+chk('Order No. in service name','show.order',dr.show.order)+chk('HSN','show.hsn',dr.show.hsn)+chk('PMIS','show.pmis',dr.show.pmis)+chk('Bed Details','show.bed',dr.show.bed);
+  h+=`<h4>Display</h4>`+chk('Barcodes (UHID / IP / Bill No)','show.barcode',dr.show.barcode)+chk('CGHS code (second line)','show.cghs',dr.show.cghs)+chk('Doctor','show.doctor',dr.show.doctor)+chk('Start Date','show.start',dr.show.start)+chk('End Date','show.end',dr.show.end)+chk('Order No. in service name','show.order',dr.show.order)+chk('HSN','show.hsn',dr.show.hsn)+chk('PMIS','show.pmis',dr.show.pmis)+chk('Pharmacy Date/Time','show.pmisDt',dr.show.pmisDt)+chk('Bed Details','show.bed',dr.show.bed);
   h+=`<h4>Departments</h4><div class="x">Hiding a department omits only its printed detail section. Its rows stay in this bill and every amount and total is unchanged.</div>`;
   depts.forEach((dept,ix)=>{
     const hiddenD=dr.deptHide&&dr.deptHide[dept];
@@ -945,6 +958,23 @@ function hospFind(d,uid){return (d.items||[]).concat(d.ex||[]).find(i=>i._uid===
 function hospAuditRev(){try{if(typeof S!=='undefined'&&typeof s!=='undefined'&&S&&S[s])return (+(S[s].rev||0))+1}catch(e){}return null}
 function hospAuditUser(){try{if(typeof ownerInfo!=='undefined'&&ownerInfo){if(ownerInfo.ownerName)return ownerInfo.ownerName;if(ownerInfo.user)return ownerInfo.user;if(ownerInfo.username)return ownerInfo.username;if(ownerInfo.adminSessionActive)return 'Owner'}}catch(e){}return ''}
 function hospAudit(i,field,from,to,reason){i.audit=i.audit||[];i.audit.push({field,from:from==null?null:from,to:to==null?null:to,at:new Date().toISOString(),reason:reason||null,rev:hospAuditRev(),user:hospAuditUser(),uid:i._uid||null})}
+function hospFinDiscrepancy(d){
+  const p=(d&&d.p)||{};
+  const authC=(p.authAmt!==''&&p.authAmt!=null)?Math.round((+p.authAmt||0)*100):null;
+  const payerC=(p.payerTotal!==''&&p.payerTotal!=null)?Math.round((+p.payerTotal||0)*100):null;
+  if(authC==null||payerC==null||authC===payerC)return null;
+  const diffC=Math.abs(authC-payerC);
+  /* 2.8.1: store the discrepancy in the bill audit record exactly once
+     per distinct value pair (re-rendering must not spam the trail).
+     Both source values stay preserved independently - never adjusted,
+     replaced or hidden. */
+  try{
+    d.finAudit=d.finAudit||[];
+    const sig=authC+'|'+payerC;
+    if(!d.finAudit.some(a=>a.sig===sig))d.finAudit.push({field:'authorization-payer-discrepancy',authAmtC:authC,payerTotalC:payerC,diffC,sig,at:new Date().toISOString(),reason:'Authorization Amount and Payer Payable differ by \u20B9'+money(diffC/100)+' \u2014 Review Source.',rev:hospAuditRev(),user:hospAuditUser(),uid:null});
+  }catch(e){}
+  return {authC,payerC,diffC};
+}
 function hospSnapshot(d){return JSON.stringify({items:d.items||[],ex:d.ex||[],rows:d.rows||[],hospHidden:d.hospHidden||{},hospKeepSeparate:d.hospKeepSeparate||{}})}
 function hospApplySnapshot(d,o){d.items=o.items||[];d.ex=o.ex||[];d.rows=o.rows||[];d.hospHidden=o.hospHidden||{};d.hospKeepSeparate=o.hospKeepSeparate||{}}
 function hospPushUndo(d){hospHist.push(hospSnapshot(d));if(hospHist.length>40)hospHist.shift();hospRedo=[]}
@@ -1059,7 +1089,7 @@ function hospPharmReview(d){
   return {eligible,conflicts};
 }
 function hospPharmDupGroups(d){return hospPharmReview(d).eligible}
-function hospSnapSrc(x){return {serial:x.serial||'',pcode:x.pcode||'',name:x.name,srcName:x.srcName||x.name,qty:+x.qty||0,rate:+x.rate||0,amt:+x.amt||0,hsn:x.hsn||'',pmis:x.pmis||'',discPct:x.discPct==null?null:+x.discPct,pg:x.pg||null,uid:x._uid}}
+function hospSnapSrc(x){return {serial:x.serial||'',pcode:x.pcode||'',name:x.name,srcName:x.srcName||x.name,qty:+x.qty||0,rate:+x.rate||0,amt:+x.amt||0,hsn:x.hsn||'',pmis:x.pmis||'',pmin:x.pmin||'',pharmDt:x.pharmDt||'',pharmTm:x.pharmTm||'',d1:x.d1||'',d2:x.d2||'',discPct:x.discPct==null?null:+x.discPct,pg:x.pg||null,uid:x._uid}}
 function hospMergeInvestigation(d,grp){
   if(!grp||grp.length<2)return null;
   const first=grp[0];first._preMerge={qty:+first.qty,amt:+first.amt};
@@ -1073,8 +1103,8 @@ function hospMergePharmacy(d,grp){
   if(!grp||grp.length<2)return null;
   const first=grp[0];first._preMerge={qty:+first.qty,amt:+first.amt};
   const uniq=(arr,v)=>{if(v!=null&&v!==''&&!arr.includes(v))arr.push(v)};
-  first.pcodes=[];first.hsns=[];first.pmisList=[];first.discPcts=[];first.serials=[];
-  grp.forEach(x=>{uniq(first.pcodes,x.pcode);uniq(first.hsns,x.hsn);uniq(first.pmisList,x.pmis);uniq(first.serials,x.serial);if(x.discPct!=null)uniq(first.discPcts,+x.discPct)});
+  first.pcodes=[];first.hsns=[];first.pmisList=[];first.pminList=[];first.discPcts=[];first.serials=[];
+  grp.forEach(x=>{uniq(first.pcodes,x.pcode);uniq(first.hsns,x.hsn);uniq(first.pmisList,x.pmis);uniq(first.pminList,x.pmin);uniq(first.serials,x.serial);if(x.discPct!=null)uniq(first.discPcts,+x.discPct)});
   first.sources=grp.map(hospSnapSrc);first.pharmMerged=1;
   let tqU=0,taC=0;
   grp.forEach(x=>{tqU+=Math.round((+x.qty||0)*1e6);taC+=Math.round((+x.amt||0)*100)});
@@ -1089,7 +1119,7 @@ function hospSplitMerged(d,first){
   others.forEach(x=>{delete x.hospRm;delete x.mergedInto;hospAudit(x,'merge-undone',first._uid,null)});
   if(first._preMerge){first.qty=first._preMerge.qty;first.amt=first._preMerge.amt;delete first._preMerge}
   delete first.mergedSources;
-  if(first.pharmMerged){delete first.pharmMerged;delete first.pcodes;delete first.hsns;delete first.pmisList;delete first.discPcts;delete first.serials;delete first.sources}
+  if(first.pharmMerged){delete first.pharmMerged;delete first.pcodes;delete first.hsns;delete first.pmisList;delete first.pminList;delete first.discPcts;delete first.serials;delete first.sources}
   hospAudit(first,'merge-undone','merged','separate');
   return others.length>0;
 }
@@ -1155,13 +1185,17 @@ function hospDispRate(d,i,ward){
   if(cs.length===1){const r=hospRateOf(d,cs[0],ward);return r>0?r:(+i.rate||0)}
   return +i.rate||0;
 }
+function pmisDispOf(v){const raw=String(v==null?'':v).replace(/\s+/g,'').replace(/^\(+/,'').replace(/\)+$/,'');if(!raw)return'';let m=raw.match(/^PMIN(.+)$/i);if(m)return'PMIN'+m[1];let r=raw;while(/^PMISPMIS/i.test(r))r=r.slice(4);m=r.match(/^PMIS(.+)$/i);if(m)return'PMIS'+m[1];return/^\d+$/.test(r)?'PMIS'+r:r}
 function hospIdentLine(i){
   const hs=(i.hsns&&i.hsns.length)?i.hsns:(i.hsn?[i.hsn]:[]);
   const pm=(i.pmisList&&i.pmisList.length)?i.pmisList:(i.pmis?[i.pmis]:[]);
+  const pn=(i.pminList&&i.pminList.length)?i.pminList:(i.pmin?[i.pmin]:[]);
   const parts=[];
   if(i.serial)parts.unshift('SL '+i.serial);
   if(hs.length)parts.push('HSN '+hs.join(', '));
-  if(pm.length)parts.push(pm.join(', '));
+  if(pm.length)parts.push(pm.map(pmisDispOf).join(', '));
+  if(pn.length)parts.push(pn.map(pmisDispOf).join(', '));
+  if(i.pharmDt||i.pharmTm)parts.push(([i.pharmDt,i.pharmTm].filter(Boolean)).join(' '));
   return parts.join(' · ');
 }
 function hospSummary(d,ward){
@@ -1217,7 +1251,16 @@ function hospSummary(d,ward){
   }
   const pm=pharmMoney(d);
   const drguC=(d.off&&d.off.DRGU100)?0:pm.netC;
-  return {totalC:codedC+codelessC+manualC+drguC,codedC,codelessC,manualC,drguC,origC,grossPhC,grossCnC,perItem,perDept,pm,unresolved};
+  /* 2.8.1 authoritative financial summary (mirrors billpdf
+     hospFinSummary): exact gross -> rounded exactly once -> less
+     discounts. totalC stays the exact pre-rounding net; fin.finalC is
+     THE final claim amount for workspace total/words, the saved bill
+     and (via hospClaims.fin) the PDF Grand Total. */
+  const exactGrossC=codedC+codelessC+manualC+grossPhC+grossCnC;
+  const discC=exactGrossC-(codedC+codelessC+manualC+drguC);
+  const roundedGrossC=Math.round(exactGrossC/100)*100;
+  const fin={exactGrossC,roundedGrossC,roundOffC:roundedGrossC-exactGrossC,discC,afterC:roundedGrossC-discC,finalC:roundedGrossC-discC};
+  return {totalC:codedC+codelessC+manualC+drguC,fin,codedC,codelessC,manualC,drguC,origC,grossPhC,grossCnC,perItem,perDept,pm,unresolved};
 }
 function hospMissingCodes(d,i,ward){
   /* 2.6.1: component codes of this entry with no selected-ward rate and
@@ -1348,9 +1391,11 @@ function hospitalWorkspaceHtml(d,hs,ro){
     const unames=hs.unresolved.slice(0,4).map(u=>e(u.name||'')+' ['+e((u.codes||[]).join(', '))+']').join('; ');
     h+=`<div class="hospunresbanner" role="alert">⚠ <b>Ward Rate Unavailable — Review Required:</b> ${hs.unresolved.length} entr${hs.unresolved.length===1?'y has':'ies have'} no selected-ward workbook rate and ${hs.unresolved.length===1?'is':'are'} not priced at workbook rates: ${unames}${hs.unresolved.length>4?' …':''}. Open an entry to approve a manual rate or use the hospital source amount.</div>`;
   }
+  const finDisc=hospFinDiscrepancy(d);
+  if(finDisc)h+=`<div class="hospunresbanner" role="alert">\u26A0 <b>Authorization Amount and Payer Payable differ by \u20B9${money(finDisc.diffC/100)} \u2014 Review Source.</b> Authorization Amount \u20B9${money(finDisc.authC/100)} and Payer Payable Total \u20B9${money(finDisc.payerC/100)} are preserved independently; neither value has been changed.</div>`;
   h+='<div class="hospfmtrow"><div class="hospdoc">';
   h+=`<div class="hosphead"><div class="hosptitle">${e(p.hosp||p.hospital||'Hospital Bill')}</div><div class="hospsub">Revised Bill - Rev ${+(d.rev||0)+1} — the original hospital PDF is preserved separately</div>`;
-  const meta=[['Bill No',p.bill],['Bill Date',p.date],['Patient Name',p.name],['Age / Sex',[p.age,p.sex].filter(Boolean).join(' / ')],['IP / BPLIP',p.ip],['UHID',p.uhid],['Doctor',p.doctor],['Ward',p.ward],['Bed',p.bed],['Billing Type',p.billingType],['TPA / Corporate',p.tpa],['Admission (DOA)',p.doa],['Discharge (DOD)',p.dod]].filter(x=>x[1]!=null&&String(x[1]).trim()!=='');
+  const meta=[['Bill No',p.bill],['Bill Date',p.date],['Patient Name',p.name],['Age / Sex',[p.age,p.sex].filter(Boolean).join(' / ')],['IP / BPLIP',p.ip],['UHID',p.uhid],['Doctor',p.doctor],['Ward',p.ward],['Bed',p.bed],['Cell No',p.cell],['Billing Type',p.billingType],['TPA / Corporate',p.tpa],['Admission (DOA)',p.doa],['Discharge (DOD)',p.dod]].filter(x=>x[1]!=null&&String(x[1]).trim()!=='');
   h+='<div class="hospmeta">'+meta.map(x=>`<span><b>${e(x[0])}:</b> ${e(x[1])}</span>`).join('')+'</div></div>';
   let removedCount=0,hiddenDepts=[];
   for(const dept of order){
@@ -1392,8 +1437,9 @@ function hospitalWorkspaceHtml(d,hs,ro){
     if(pm.discC)h+=`<span>Less: Pharmacy &amp; Consumables discount</span><b>−${money(pm.discC/100)}</b>`;
     h+=`<span>DRGU100 — IP Pharmacy / Drug Bill (Including Consumables)</span><b>${money(hs.drguC/100)}</b>`;
   }
-  h+=`<span class="hosptotlab">TOTAL</span><b class="hosptotal">${money(hs.totalC/100)}</b></div>`;
-  h+=`<div class="hospwords">In Words: ${e(words(hs.totalC/100))}</div>`;
+  h+=`<span class="hosptotlab">TOTAL</span><b class="hosptotal">${money((hs.fin?hs.fin.finalC:hs.totalC)/100)}</b></div>`;
+  if(hs.fin&&hs.fin.roundOffC)h+=`<div class="x">Exact gross \u20B9${money(hs.fin.exactGrossC/100)} \u00B7 Rounding Off ${hs.fin.roundOffC<0?'-':'+'}${money(Math.abs(hs.fin.roundOffC)/100)} \u00B7 Final \u20B9${money(hs.fin.finalC/100)}</div>`;
+  h+=`<div class="hospwords">In Words: ${e(words((hs.fin?hs.fin.finalC:hs.totalC)/100))}</div>`;
   if(hiddenDepts.length)h+=`<div class="x">Removed from output: ${hiddenDepts.map(e2=>e(e2)).join(', ')} — use Undo to restore.</div>`;
   if(removedCount)h+=`<div class="x">${removedCount} removed entr${removedCount===1?'y':'ies'} excluded — use Undo to restore.</div>`;
   h+=`<div class="hospsign"><span></span><span>Authorised Signatory</span></div>`;
@@ -1438,7 +1484,7 @@ $('#rail').innerHTML=NAVS.map(x=>`<button data-nav="${x[0]}" class="${nav==x[0]?
 $('#work').className=nav=='new'?'':'full';
 if(nav=='new'){
 $('aside').innerHTML=patientPanelHtml(d)+(s=='Railway'?railwayDiscountSettingsHtml(d):'')+(s=='CGHS'?'<div><b>CGHS portal paste</b><textarea id="pt" rows="5" placeholder="Paste the CGHS portal table here.">'+e(d.portalText||'')+'</textarea><div class="x">Loads rows directly into the main bill with portal values kept exactly. Your pasted text and any hospital-uploaded entries are preserved (same-code hospital records are reconciled below, never deleted or double-counted). Codes not in the workbook are loaded with a blank Particulars for your correction.</div><button id="load">Load into Bill</button> <button id="clearPortal" title="Clear the saved raw portal text and batches. Imported bill rows stay in the bill.">Clear Portal Source</button></div>':'')+wardInfoHtml(d)+reconPanelHtml(d)+((s=='Railway'&&d.outputFormat=='hospital')?'':codeQtyHtml()+missingPanelHtml()+(Object.keys(d.sum).length?`<div><b>Reconciliation with hospital summary</b>${milaan()}</div>`:''));
-$('section').innerHTML=toolbarHtml(b,d)+(s=='Railway'&&d.outputFormat=='hospital'?(hospEnsureMeta(d),(()=>{const hs=hospSummary(d,w);total=hs.totalC/100;return hospitalWorkspaceHtml(d,hs)})()):paper()+annex());
+$('section').innerHTML=toolbarHtml(b,d)+(s=='Railway'&&d.outputFormat=='hospital'?(hospEnsureMeta(d),(()=>{const hs=hospSummary(d,w);total=(hs.fin?hs.fin.finalC:hs.totalC)/100;return hospitalWorkspaceHtml(d,hs)})()):paper()+annex());
 }else if(nav=='pharm'){$('aside').innerHTML='';$('section').innerHTML=`<h2 style="margin:2px 0 10px">Pharmacy &amp; Consumables</h2>`+pharmSectionHtml(d)}
 else if(nav=='saved'){$('aside').innerHTML='';$('section').innerHTML=`<div class="pp"><h2>Saved Bills</h2>${savedPanelHtml()}</div>`}
 else if(nav=='rates'){$('aside').innerHTML='';$('section').innerHTML=`<div class="pp"><h2>Rate Catalogue — Code Review</h2><p><small>Official workbook-catalogue status of every code in the current bill. Rates always come from the workbook; nothing is invented.</small></p>${reviewPanelHtml()}</div>`}

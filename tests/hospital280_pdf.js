@@ -164,9 +164,10 @@ chk(flat(base.text).includes('Investigations(222222 )'), 'base summary keeps ver
   const offT = gen(dOff, { fmt: { show: { cghs: false } } });
   chk(flat(onT.text).includes('ZZCGHS9'), 'show.cghs=true prints assigned CGHS code second line');
   chk(!flat(offT.text).includes('ZZCGHS9'), 'show.cghs=false hides assigned CGHS code');
-  chk(flat(on.text).includes('( HSN:') && flat(on.text).includes('(PMISPMIS4048'), 'base shows HSN and PMIS particulars');
+  chk(flat(on.text).includes('( HSN:') && flat(on.text).includes('(PMIS4048'), 'base shows HSN and PMIS particulars');
+  chk(!flat(on.text).includes('PMISPMIS'), 'base never prints a doubled PMIS prefix');
   const noHsn = gen(baseBill(), { fmt: { show: { hsn: false } } });
-  chk(!flat(noHsn.text).includes('( HSN:') && flat(noHsn.text).includes('(PMISPMIS4048'), 'show.hsn=false hides HSN only');
+  chk(!flat(noHsn.text).includes('( HSN:') && flat(noHsn.text).includes('(PMIS4048'), 'show.hsn=false hides HSN only');
   const noPmis = gen(baseBill(), { fmt: { show: { pmis: false } } });
   chk(flat(noPmis.text).includes('( HSN:') && !flat(noPmis.text).includes('(PMIS'), 'show.pmis=false hides PMIS only');
 }

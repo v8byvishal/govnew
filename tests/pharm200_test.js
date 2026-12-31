@@ -193,7 +193,7 @@ check('14 merged row keeps ALL codes/HSNs/PMIS/serials/discounts',
   cet.discPcts.join(',') === '5,2.5' && cet.qty === 20 && cents(cet.amt) === 11000,
   JSON.stringify({ p: kare.pcodes, h: kare.hsns, pm: kare.pmisList, s: kare.serials, d: cet && cet.discPcts }));
 check('identifier line shows HSN + every PMIS',
-  identLineOf(kare) === 'HSN: 90183100 | PMIS: PMIS404986568, PMIS404989612, PMIS404990357',
+  identLineOf(kare) === 'HSN: 90183100 | PMIS404986568, PMIS404989612, PMIS404990357',
   identLineOf(kare));
 
 /* 15. save/reopen: identifiers survive JSON round-trip (store blob) */
